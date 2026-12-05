@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   BookOpen,
   Feather,
+  FileText,
   Flame,
   Layout,
   LogIn,
@@ -12,10 +13,13 @@ import {
   Moon,
   Palette,
   Scroll,
+  TrendingUp,
   Trophy,
   User,
-  X
+  X,
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 
@@ -25,6 +29,15 @@ export const Navbar: React.FC = () => {
   const { setIsCustomizerOpen } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const { data: weeklyStats } = useQuery({
+    queryKey: ['weekly_improvement'],
+    queryFn: () => api.getWeeklyImprovement(),
+    staleTime: 1000 * 60,
+    retry: 1,
+  });
+
+  const needsWeeklyReminder = weeklyStats?.needs_reminder ?? false;
+
   const navLinks = [
     { name: 'Home', path: '/' },
     { name: 'Stories', path: '/stories', icon: BookOpen },
@@ -32,6 +45,8 @@ export const Navbar: React.FC = () => {
     { name: 'Letters', path: '/letters', icon: Feather },
     { name: 'Emails', path: '/emails', icon: Mail },
     { name: 'Achievements', path: '/achievements', icon: Trophy },
+    { name: 'My Write-Ups', path: '/write-ups', icon: FileText },
+    { name: 'Weekly Growth', path: '/weekly-growth', icon: TrendingUp, showDot: needsWeeklyReminder },
   ];
 
   const isActive = (path: string) => {
@@ -44,7 +59,7 @@ export const Navbar: React.FC = () => {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         
         {/* Brand Logo */}
-        <Link to="/" className="flex items-center gap-2.5 group">
+        <Link to="/" className="flex items-center gap-2.5 group shrink-0">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md transition-transform group-hover:scale-105">
             <Moon className="h-5 w-5 fill-current" />
           </div>
@@ -59,27 +74,33 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center gap-0.5 xl:gap-1 lg:flex">
           {navLinks.map((link) => {
             const active = isActive(link.path);
             return (
               <Link
                 key={link.path}
                 to={link.path}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${
+                className={`relative rounded-lg px-2 xl:px-2.5 py-1.5 text-xs xl:text-sm font-medium whitespace-nowrap transition-all flex items-center gap-1.5 ${
                   active
                     ? 'bg-secondary text-primary shadow-xs font-semibold'
                     : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
                 }`}
               >
-                {link.name}
+                <span>{link.name}</span>
+                {link.showDot && (
+                  <span
+                    className="h-2 w-2 rounded-full bg-amber-500 animate-pulse"
+                    title="Weekly Reminder: Write more than 1 write-up this week!"
+                  />
+                )}
               </Link>
             );
           })}
         </nav>
 
         {/* Right Action Icons & Auth */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           
           {/* Appearance / Theme Customizer Button */}
           <button
@@ -94,7 +115,7 @@ export const Navbar: React.FC = () => {
           {/* Writing Studio CTA Button */}
           <Link
             to="/studio"
-            className="btn-tactile-3d hidden items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-primary-foreground sm:inline-flex"
+            className="btn-tactile-3d hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-primary-foreground sm:inline-flex"
           >
             <Feather className="h-3.5 w-3.5" />
             <span>Write</span>
@@ -105,12 +126,12 @@ export const Navbar: React.FC = () => {
             <div className="flex items-center gap-2">
               <Link
                 to="/dashboard"
-                className={`flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-secondary ${
+                className={`flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs sm:text-sm font-medium transition-colors hover:bg-secondary ${
                   isActive('/dashboard') ? 'bg-secondary text-primary font-semibold' : 'text-foreground'
                 }`}
               >
                 <User className="h-4 w-4 text-primary" />
-                <span className="hidden sm:inline max-w-[100px] truncate">{user.full_name}</span>
+                <span className="hidden xl:inline max-w-[100px] truncate">{user.full_name}</span>
                 {user.reading_streak > 0 && (
                   <span className="flex items-center text-xs font-bold text-amber-500" title={`${user.reading_streak} day reading streak!`}>
                     <Flame className="h-3.5 w-3.5 fill-current" />
@@ -129,17 +150,17 @@ export const Navbar: React.FC = () => {
           ) : (
             <button
               onClick={() => openAuthModal('login')}
-              className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+              className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs sm:text-sm font-medium text-foreground transition-colors hover:bg-secondary whitespace-nowrap"
             >
               <LogIn className="h-4 w-4 text-muted-foreground" />
               <span>Sign In</span>
             </button>
           )}
 
-          {/* Mobile Menu Toggle */}
+          {/* Mobile / Tablet Menu Toggle */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground md:hidden"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground lg:hidden"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5 text-foreground" />}
@@ -147,9 +168,9 @@ export const Navbar: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile Menu Dropdown */}
+      {/* Mobile / Tablet Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="border-b border-border bg-background px-4 py-3 md:hidden">
+        <div className="border-b border-border bg-background px-4 py-3 lg:hidden">
           <div className="flex flex-col gap-1">
             {navLinks.map((link) => {
               const active = isActive(link.path);
@@ -158,11 +179,16 @@ export const Navbar: React.FC = () => {
                   key={link.path}
                   to={link.path}
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium ${
+                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium ${
                     active ? 'bg-secondary text-primary font-semibold' : 'text-muted-foreground hover:bg-secondary/50'
                   }`}
                 >
-                  {link.name}
+                  <span>{link.name}</span>
+                  {link.showDot && (
+                    <span className="rounded-full bg-amber-500/20 text-amber-500 px-2 py-0.5 text-[10px] font-bold">
+                      Reminder
+                    </span>
+                  )}
                 </Link>
               );
             })}

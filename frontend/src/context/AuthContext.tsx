@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { User } from '@/types';
 
@@ -18,6 +19,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('luna_auth_token'));
   const [isLoading, setIsLoading] = useState(true);
@@ -30,8 +32,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           const u = await api.getMe();
           setUser(u);
+          localStorage.setItem('luna_auth_user', JSON.stringify(u));
         } catch {
           localStorage.removeItem('luna_auth_token');
+          localStorage.removeItem('luna_auth_user');
           setToken(null);
           setUser(null);
         }
@@ -44,23 +48,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (email: string, pass: string) => {
     const res = await api.login(email, pass);
     localStorage.setItem('luna_auth_token', res.access_token);
+    localStorage.setItem('luna_auth_user', JSON.stringify(res.user));
     setToken(res.access_token);
     setUser(res.user);
     setIsAuthModalOpen(false);
+    queryClient.invalidateQueries();
   };
 
   const register = async (email: string, pass: string, name: string) => {
     const res = await api.register(email, pass, name);
     localStorage.setItem('luna_auth_token', res.access_token);
+    localStorage.setItem('luna_auth_user', JSON.stringify(res.user));
     setToken(res.access_token);
     setUser(res.user);
     setIsAuthModalOpen(false);
+    queryClient.invalidateQueries();
   };
 
   const logout = () => {
     localStorage.removeItem('luna_auth_token');
+    localStorage.removeItem('luna_auth_user');
     setToken(null);
     setUser(null);
+    queryClient.invalidateQueries();
   };
 
   const openAuthModal = (mode: 'login' | 'register' = 'login') => {

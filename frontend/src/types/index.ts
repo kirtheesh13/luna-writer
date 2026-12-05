@@ -103,6 +103,69 @@ export interface VocabularyWord {
   created_at: string;
 }
 
+export interface WritingListResponse {
+  items: Writing[];
+  total: number;
+  category?: string | null;
+}
+
+export interface WeeklyMetric {
+  week_label: string;
+  date_range: string;
+  write_up_count: number;
+  avg_cefr_rank?: number | null;
+  avg_cefr_level?: CefrLevel | null;
+  highest_cefr_level?: CefrLevel | null;
+  avg_score?: number | null;
+  total_words: number;
+}
+
+export interface TimelinePoint {
+  id: string;
+  title: string;
+  category: CategoryType;
+  cefr_level: CefrLevel;
+  cefr_rank: number;
+  score: number;
+  word_count: number;
+  status: 'draft' | 'published';
+  visibility: 'public' | 'private';
+  date_label: string;
+  created_at: string;
+}
+
+export interface CategoryProgress {
+  category: CategoryType;
+  count: number;
+  best_cefr_level?: CefrLevel | null;
+  latest_cefr_level?: CefrLevel | null;
+  total_words: number;
+}
+
+export interface WeeklyImprovement {
+  total_write_ups: number;
+  this_week_count: number;
+  last_week_count: number;
+  weekly_count_change: number;
+  needs_reminder: boolean;
+  reminder_title: string;
+  reminder_message: string;
+  weekly_goal: number;
+  current_cefr_level?: CefrLevel | null;
+  highest_cefr_level?: CefrLevel | null;
+  previous_cefr_level?: CefrLevel | null;
+  cefr_level_change: number;
+  improvement_summary: string;
+  current_avg_score?: number | null;
+  score_change?: number | null;
+  total_words_written: number;
+  this_week_words: number;
+  weekly_breakdown: WeeklyMetric[];
+  timeline: TimelinePoint[];
+  category_breakdown: CategoryProgress[];
+  next_step_tips: string[];
+}
+
 export type ThemeType = 'midnight' | 'cyberpunk' | 'oxford' | 'emerald' | 'sunset' | 'minimal' | 'solar';
 export type FontType = 'serif' | 'sans' | 'mono';
 export type ReadingWidthType = 'comfortable' | 'compact' | 'wide';

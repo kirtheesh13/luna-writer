@@ -87,17 +87,18 @@ class DatabaseManager:
             self.is_connected_to_mongo = True
             logger.info("Successfully connected to live MongoDB with Beanie ODM!")
             
-            # Seed sample data if empty
-            count = await Writing.count()
-            if count == 0:
-                samples = get_sample_writings()
-                for s in samples:
+            # Seed missing community writings if needed
+            existing_titles = {w.title for w in await Writing.find(Writing.author_id == None).to_list()}
+            inserted = 0
+            for s in get_sample_writings():
+                if s["title"] not in existing_titles:
                     doc_data = s.copy()
-                    if "id" in doc_data:
-                        del doc_data["id"]
-                    w = Writing(**doc_data)
-                    await w.insert()
-                logger.info(f"Seeded {len(samples)} writings into live MongoDB.")
+                    doc_data.pop("id", None)
+                    doc_data["description"] = doc_data.get("description") or ""
+                    await Writing(**doc_data).insert()
+                    inserted += 1
+            if inserted > 0:
+                logger.info(f"Seeded {inserted} writings into live MongoDB.")
 
         except (ServerSelectionTimeoutError, Exception) as e:
             logger.warning(f"Could not connect to live MongoDB daemon ({type(e).__name__}: {e}). Running in resilient persistent embedded mode.")

@@ -43,6 +43,8 @@ export const DashboardPage: React.FC = () => {
     mutationFn: (id: string) => api.deleteWriting(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['my_writings'] });
+      queryClient.invalidateQueries({ queryKey: ['my_writeup_records'] });
+      queryClient.invalidateQueries({ queryKey: ['weekly_improvement'] });
     },
   });
 

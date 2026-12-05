@@ -43,6 +43,12 @@ export const HomePage: React.FC = () => {
     retry: 1,
   });
 
+  const { data: weeklyStats } = useQuery({
+    queryKey: ['weekly_improvement'],
+    queryFn: () => api.getWeeklyImprovement(),
+    retry: 1,
+  });
+
   const wordsOfMoment = [
     { word: 'Luminous', type: 'adj.', def: 'Radiating or reflecting light; shining, inspiring clarity.' },
     { word: 'Resonant', type: 'adj.', def: 'Deep, clear, and continuing to evoke meaning long after reading.' },
@@ -180,33 +186,61 @@ export const HomePage: React.FC = () => {
               </button>
             </div>
 
-            {/* Daily Reading Habit Tracker Bar */}
-            <div className="mt-6 rounded-2xl border border-border/80 bg-secondary/40 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4 backdrop-blur-md">
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-500 shadow-sm">
-                  <Flame className="h-6 w-6 fill-current animate-bounce" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      Today's Reading Momentum
-                    </span>
-                    <span className="rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground border border-border/50">
-                      Resets 12:00 AM Midnight
-                    </span>
+            {/* Daily Reading & Weekly Writing Momentum Bar */}
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-border/80 bg-secondary/40 p-4 shadow-sm flex flex-col justify-between gap-2 backdrop-blur-md">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-500 shadow-sm">
+                    <Flame className="h-5 w-5 fill-current animate-bounce" />
                   </div>
-                  <p className="text-sm font-extrabold text-foreground mt-0.5">
-                    {achievements?.today_count ?? 0} piece{(achievements?.today_count ?? 0) === 1 ? '' : 's'} read today • {achievements?.streak_days ?? 0} day streak
-                  </p>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                      Today's Reading (Resets 12 AM)
+                    </span>
+                    <p className="text-xs sm:text-sm font-extrabold text-foreground">
+                      {achievements?.today_count ?? 0} read today • {achievements?.streak_days ?? 0}d streak
+                    </p>
+                  </div>
                 </div>
+                <Link
+                  to="/achievements"
+                  className="text-[11px] font-bold text-primary hover:underline self-end"
+                >
+                  Achievements Log →
+                </Link>
               </div>
 
-              <Link
-                to="/achievements"
-                className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
-              >
-                <span>Achievements Log →</span>
-              </Link>
+              <div className="rounded-2xl border border-border/80 bg-secondary/40 p-4 shadow-sm flex flex-col justify-between gap-2 backdrop-blur-md">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/20 text-primary shadow-sm">
+                    <Feather className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Weekly Write-Ups
+                      </span>
+                      {weeklyStats?.needs_reminder && (
+                        <span className="rounded bg-amber-500/20 text-amber-500 px-1.5 py-0.5 text-[9px] font-bold">
+                          Goal: &gt; 1
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs sm:text-sm font-extrabold text-foreground">
+                      {weeklyStats?.this_week_count ?? 0} this week
+                      {weeklyStats?.current_cefr_level ? ` • CEFR ${weeklyStats.current_cefr_level}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-3 text-[11px] font-bold">
+                  <Link to="/write-ups" className="text-muted-foreground hover:text-primary">
+                    My Records
+                  </Link>
+                  <Link to="/weekly-growth" className="text-primary hover:underline">
+                    Weekly Growth →
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
 

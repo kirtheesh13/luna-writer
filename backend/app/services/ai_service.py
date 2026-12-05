@@ -16,6 +16,36 @@ if settings.GEMINI_API_KEY:
 
 CEFR_LEVELS = ["Pre-A1", "A1", "A2", "B1", "B2", "C1", "C2"]
 
+SINGULAR_CATEGORY = {
+    "stories": "story",
+    "articles": "article",
+    "letters": "letter",
+    "emails": "email",
+}
+
+
+def _singular_cat(category: str) -> str:
+    return SINGULAR_CATEGORY.get((category or "stories").lower(), "piece")
+
+
+def _extract_json(raw_text: str) -> Dict[str, Any]:
+    text = (raw_text or "").strip()
+    if text.startswith("```json"):
+        text = text[7:]
+    elif text.startswith("```"):
+        text = text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    text = text.strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", text, re.DOTALL)
+        if match:
+            return json.loads(match.group(0))
+        raise
+
+
 def heuristic_evaluate_writing(title: str, content: str, category: str) -> Dict[str, Any]:
     """Heuristic assessment adhering to CEFR standards when Gemini is offline or fallback is needed."""
     words = re.findall(r"\b[a-zA-Z']+\b", content)
@@ -57,8 +87,9 @@ def heuristic_evaluate_writing(title: str, content: str, category: str) -> Dict[
     sophisticated_words = [w for w in unique_words if len(w) >= 7 and w not in {"because", "through", "another", "without", "between", "something"}]
     vocab_gems = sophisticated_words[:5] if sophisticated_words else ["expressive", "journey", "deliberate"]
 
+    sing_cat = _singular_cat(category)
     if can_publish:
-        verdict_message = f"Congratulations! Your {category.rstrip('s')} meets the {level} standard and is eligible to be published to the community showcase!"
+        verdict_message = f"Congratulations! Your {sing_cat} meets the {level} standard and is eligible to be published to the community showcase!"
     else:
         verdict_message = "Sorry, your writing is not up to the mark yet, but you can save it in your private folder to keep practicing!"
 
@@ -73,7 +104,7 @@ def heuristic_evaluate_writing(title: str, content: str, category: str) -> Dict[
         "strengths": [
             f"Good clarity in expressing ideas across {sentence_count} sentences.",
             f"Vibrant vocabulary variety ({lexical_diversity}% unique words).",
-            f"Appropriate flow and structure for a {category.rstrip('s')}."
+            f"Appropriate flow and structure for a {sing_cat}."
         ],
         "vocabulary_gems": vocab_gems,
         "improvement_tips": [
@@ -103,10 +134,23 @@ async def evaluate_writing_with_ai(title: str, content: str, category: str) -> D
     if not settings.GEMINI_API_KEY:
         return heuristic_evaluate_writing(title, content, category)
 
+    sing_cat = _singular_cat(category)
+    format_focus = ""
+    if sing_cat == "email":
+        format_focus = "For emails, specifically assess clarity of purpose, polite greeting and sign-off, tone appropriateness, and practical structure."
+    elif sing_cat == "letter":
+        format_focus = "For letters, specifically assess salutation/closing conventions, emotional or persuasive tone, and paragraph flow."
+    elif sing_cat == "article":
+        format_focus = "For articles, specifically assess thesis clarity, logical transitions, and evidence/reasoning."
+    else:
+        format_focus = "For stories, specifically assess setting, narrative arc, sensory language, and character engagement."
+
     prompt = f"""You are a master English writing tutor and CEFR examiner.
-Analyze the following user-submitted {category.rstrip('s')} titled "{title}":
+Analyze the following user-submitted {sing_cat} titled "{title}":
 
 \"\"\"{content}\"\"\"
+
+{format_focus}
 
 Provide your evaluation in strict JSON format with these exact keys:
 {{
@@ -121,19 +165,15 @@ Provide your evaluation in strict JSON format with these exact keys:
   "vocabulary_gems": ["<rich word 1>", "<rich word 2>", "<rich word 3>"],
   "improvement_tips": ["<practical actionable tip 1>", "<practical actionable tip 2>", "<practical actionable tip 3>"]
 }}
-Return only valid JSON. Do not include markdown code block syntax if possible."""
+Return only valid JSON."""
 
     try:
         model = genai.GenerativeModel(settings.AI_MODEL_NAME)
-        response = await model.generate_content_async(prompt)
-        text = response.text.strip()
-        if text.startswith("```json"):
-            text = text[7:]
-        if text.startswith("```"):
-            text = text[3:]
-        if text.endswith("```"):
-            text = text[:-3]
-        data = json.loads(text.strip())
+        response = await model.generate_content_async(
+            prompt,
+            generation_config={"response_mime_type": "application/json", "temperature": 0.4},
+        )
+        data = _extract_json(response.text)
         
         # Ensure publish gate logic adheres strictly
         if data.get("cefr_level") in ["Pre-A1"] or data.get("score", 0) < 50:
@@ -151,22 +191,23 @@ async def generate_reading_highlights(title: str, content: str, category: str) -
     """Generate in-depth story breakdown, CEFR level evaluation, highlights, and writer learning takeaways for the reader view."""
     heuristic = heuristic_evaluate_writing(title, content, category)
     detected_cefr = heuristic.get("cefr_level", "B1")
+    sing_cat = _singular_cat(category)
 
     fallback_response = {
         "title": title,
         "category": category,
         "cefr_level": detected_cefr,
         "cefr_explanation": f"Demonstrates {detected_cefr} proficiency with well-balanced sentence structures, nuanced vocabulary, and clear syntactic progression.",
-        "breakdown": f"This well-crafted {category.rstrip('s')} effectively establishes tone, pacing, and engaging narrative progression.",
+        "breakdown": f"This well-crafted {sing_cat} effectively establishes tone, pacing, and clear communicative progression.",
         "highlights": [
             "Compelling opening that immediately engages the reader's curiosity.",
-            "Thoughtful sensory details that bring the setting and characters alive.",
-            "Pacing balances descriptive passages with action or reflective dialogue."
+            "Thoughtful details that establish clarity and tone effectively.",
+            "Well-balanced structure leading to a clear and memorable closing."
         ],
         "learning_takeaways": [
-            {"technique": "Sensory Descriptions", "explanation": "Notice how visual and auditory descriptions immerse the reader without slowing down the story."},
-            {"technique": "Sentence Variety", "explanation": "Alternates between short, punchy statements and flowing complex sentences to regulate pacing."},
-            {"technique": "Evocative Vocabulary", "explanation": "Selects precise verbs and adjectives instead of relying on generic words like 'good' or 'nice'."}
+            {"technique": "Purposeful Framing", "explanation": f"Notice how the opening sentences immediately establish the purpose and tone of this {sing_cat}."},
+            {"technique": "Sentence Variety", "explanation": "Alternates between short, clear statements and flowing complex sentences to regulate pacing."},
+            {"technique": "Precise Vocabulary", "explanation": "Selects accurate verbs and adjectives instead of relying on generic words like 'good' or 'nice'."}
         ],
         "key_vocabulary": [
             {"word": "ingenuity", "definition": "The quality of being clever, original, and inventive.", "sample": "Reflections of human ingenuity."},
@@ -178,7 +219,7 @@ async def generate_reading_highlights(title: str, content: str, category: str) -
         return fallback_response
 
     prompt = f"""You are a master literary analyst and CEFR English language mentor.
-Analyze this {category.rstrip('s')} titled "{title}":
+Analyze this {sing_cat} titled "{title}":
 
 \"\"\"{content}\"\"\"
 
@@ -191,9 +232,9 @@ Return ONLY valid JSON matching this schema:
   "cefr_explanation": "<A concise 1-2 sentence explanation of why this piece represents this CEFR level based on grammar complexity and vocabulary>",
   "breakdown": "<A 2-3 sentence overview of why this piece is effective and its core theme>",
   "highlights": [
-    "<Engaging narrative/structural highlight 1>",
-    "<Stylistic highlight 2>",
-    "<Character or thematic highlight 3>"
+    "<Engaging structural or stylistic highlight 1>",
+    "<Tone or vocabulary highlight 2>",
+    "<Closing or clarity highlight 3>"
   ],
   "learning_takeaways": [
     {{"technique": "<Name of writing technique>", "explanation": "<How the reader can apply this technique to their own writing>"}},
@@ -201,23 +242,19 @@ Return ONLY valid JSON matching this schema:
     {{"technique": "<Name of writing technique>", "explanation": "<How the reader can apply this technique to their own writing>"}}
   ],
   "key_vocabulary": [
-    {{"word": "<Advanced word from text>", "definition": "<Clear definition>", "sample": "<How it was used in the piece>"}},
-    {{"word": "<Advanced word from text>", "definition": "<Clear definition>", "sample": "<How it was used in the piece>"}},
-    {{"word": "<Advanced word from text>", "definition": "<Clear definition>", "sample": "<How it was used in the piece>"}}
+    {{"word": "<Notable word from text>", "definition": "<Clear definition>", "sample": "<How it was used in the piece>"}},
+    {{"word": "<Notable word from text>", "definition": "<Clear definition>", "sample": "<How it was used in the piece>"}},
+    {{"word": "<Notable word from text>", "definition": "<Clear definition>", "sample": "<How it was used in the piece>"}}
   ]
 }}"""
 
     try:
         model = genai.GenerativeModel(settings.AI_MODEL_NAME)
-        response = await model.generate_content_async(prompt)
-        text = response.text.strip()
-        if text.startswith("```json"):
-            text = text[7:]
-        if text.startswith("```"):
-            text = text[3:]
-        if text.endswith("```"):
-            text = text[:-3]
-        data = json.loads(text.strip())
+        response = await model.generate_content_async(
+            prompt,
+            generation_config={"response_mime_type": "application/json", "temperature": 0.4},
+        )
+        data = _extract_json(response.text)
         if not data.get("cefr_level"):
             data["cefr_level"] = detected_cefr
         if not data.get("cefr_explanation"):

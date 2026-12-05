@@ -195,9 +195,100 @@ def run_tests():
         print(f"  File uploaded and parsed: Title='{up_data['title']}', Words={up_data['word_count']}")
         assert "cobblestone" in up_data["content"]
 
-        # Clean up test draft
+        # Clean up Test 5 draft before Test 10
         client.delete(f"/api/writings/{draft_id}", headers=auth_headers)
-        print("  Test draft cleaned up successfully.")
+
+        # 10. Write-Up Records, Weekly CEFR Improvement & <=1 Write-Up Reminder Test
+        print("\n--- Test 10: Write-Up Records, Weekly Improvement & Reminder ---")
+        # First clean any leftover drafts by this test user (if any) so we test from 0
+        existing_recs = client.get("/api/writings/user/records", headers=auth_headers).json()["items"]
+        for item in existing_recs:
+            client.delete(f"/api/writings/{item['id']}", headers=auth_headers)
+
+        # Case A: 0 write-ups -> reminder MUST trigger
+        wk_zero = client.get("/api/writings/user/weekly-improvement", headers=auth_headers)
+        assert wk_zero.status_code == 200
+        wk0 = wk_zero.json()
+        assert wk0["this_week_count"] == 0
+        assert wk0["needs_reminder"] is True, "Reminder must trigger when user has 0 write-ups"
+        print(f"  0 write-ups: count={wk0['this_week_count']}, needs_reminder={wk0['needs_reminder']} -> \"{wk0['reminder_title']}\"")
+
+        # Case B: 1 write-up (A1) -> still NOT more than 1 -> reminder MUST STILL trigger
+        w1 = client.post("/api/writings", json={
+            "title": "My First Short Email",
+            "category": "emails",
+            "topic": "Greeting",
+            "level": "A1",
+            "status": "draft",
+            "visibility": "private",
+            "content": "Hello Maya, I am writing to confirm our meeting at ten tomorrow morning at the cafe.",
+            "ai_evaluation": {"cefr_level": "A1", "score": 64, "can_publish": True}
+        }, headers=auth_headers).json()
+
+        recs1 = client.get("/api/writings/user/records", headers=auth_headers).json()
+        assert recs1["total"] == 1
+        wk_one = client.get("/api/writings/user/weekly-improvement", headers=auth_headers).json()
+        assert wk_one["this_week_count"] == 1
+        assert wk_one["needs_reminder"] is True, "Reminder must STILL trigger when user only has 1 write-up (not > 1)"
+        print(f"  1 write-up: count={wk_one['this_week_count']}, CEFR={wk_one['current_cefr_level']}, needs_reminder={wk_one['needs_reminder']}")
+
+        # Case C: 2nd write-up (B1) -> now > 1 -> reminder cleared & CEFR improvement tracked
+        w2 = client.post("/api/writings", json={
+            "title": "Reflections on Coastal Architecture",
+            "category": "articles",
+            "topic": "Architecture",
+            "level": "B1",
+            "status": "published",
+            "visibility": "public",
+            "content": good_text,
+            "ai_evaluation": {"cefr_level": "B1", "score": 86, "can_publish": True}
+        }, headers=auth_headers).json()
+
+        recs2 = client.get("/api/writings/user/records", headers=auth_headers).json()
+        assert recs2["total"] == 2
+        wk_two = client.get("/api/writings/user/weekly-improvement", headers=auth_headers).json()
+        assert wk_two["this_week_count"] == 2
+        assert wk_two["needs_reminder"] is False, "Reminder must clear when user writes > 1 write-ups this week"
+        assert wk_two["cefr_level_change"] >= 1, f"Expected positive CEFR growth A1->B1, got {wk_two['cefr_level_change']}"
+        print(f"  2 write-ups: count={wk_two['this_week_count']}, needs_reminder={wk_two['needs_reminder']}, CEFR change=+{wk_two['cefr_level_change']} ({wk_two['previous_cefr_level']} -> {wk_two['current_cefr_level']})")
+
+        # 11. Emails Showcase + Live AI Email Evaluation & Review Test
+        print("\n--- Test 11: Emails & Live AI Verification ---")
+        email_list = client.get("/api/writings?category=emails").json()
+        assert email_list["total"] == 8, f"Expected 8 emails, got {email_list['total']}"
+        sample_email = email_list["items"][0]
+        email_hl = client.post("/api/evaluate/reading-highlights", json={
+            "title": sample_email["title"],
+            "content": sample_email["content"],
+            "category": "emails"
+        })
+        assert email_hl.status_code == 200
+        hl_json = email_hl.json()
+        assert hl_json.get("cefr_level") in {"Pre-A1", "A1", "A2", "B1", "B2", "C1", "C2"}, f"Missing CEFR level in AI email review: {hl_json}"
+        print(f"  Email AI Review CEFR: {hl_json['cefr_level']} | Highlights: {len(hl_json.get('highlights', []))}")
+
+        custom_email = (
+            "Dear Hiring Committee,\n\n"
+            "Thank you for taking the time to discuss the Junior Content Editor role with me yesterday afternoon. "
+            "I thoroughly enjoyed learning about your upcoming digital literacy initiatives and how the editorial team collaborates.\n\n"
+            "Please find my writing samples attached. I remain enthusiastic about contributing clear, empathetic prose to your readers.\n\n"
+            "Warm regards,\nJordan Lee"
+        )
+        eval_email_res = client.post("/api/evaluate/writing", json={
+            "title": "Follow-Up After Editorial Interview",
+            "content": custom_email,
+            "category": "emails"
+        })
+        assert eval_email_res.status_code == 200
+        eval_email_json = eval_email_res.json()
+        assert eval_email_json["can_publish"] is True, f"Valid email should pass A1 gate: {eval_email_json}"
+        print(f"  Email Writing Studio AI Check: CEFR={eval_email_json['cefr_level']}, Score={eval_email_json['score']}/100, Publishable={eval_email_json['can_publish']}")
+
+        # Clean up Test 10 drafts
+        del1 = client.delete(f"/api/writings/{w1['id']}", headers=auth_headers)
+        del2 = client.delete(f"/api/writings/{w2['id']}", headers=auth_headers)
+        assert del1.status_code == 200 and del2.status_code == 200
+        print("  Test drafts cleaned up successfully.")
 
     print("\n" + "=" * 60)
     print("ALL TESTS PASSED WITH 100% SUCCESS!")

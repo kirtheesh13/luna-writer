@@ -15,6 +15,8 @@ import { ReaderPage } from '@/pages/ReaderPage';
 import { WritingStudioPage } from '@/pages/WritingStudioPage';
 import { AchievementsPage } from '@/pages/AchievementsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { WriteUpRecordsPage } from '@/pages/WriteUpRecordsPage';
+import { WeeklyImprovementPage } from '@/pages/WeeklyImprovementPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -45,6 +47,8 @@ export const App: React.FC = () => {
                   <Route path="/studio" element={<WritingStudioPage />} />
                   <Route path="/studio/:id" element={<WritingStudioPage />} />
                   <Route path="/achievements" element={<AchievementsPage />} />
+                  <Route path="/write-ups" element={<WriteUpRecordsPage />} />
+                  <Route path="/weekly-growth" element={<WeeklyImprovementPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
                 </Routes>
               </main>

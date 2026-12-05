@@ -69,6 +69,16 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/write-ups" className="text-muted-foreground hover:text-primary transition-colors">
+                  My Write-Up Records
+                </Link>
+              </li>
+              <li>
+                <Link to="/weekly-growth" className="text-muted-foreground hover:text-primary transition-colors">
+                  Weekly CEFR Improvement
+                </Link>
+              </li>
+              <li>
                 <Link to="/dashboard" className="text-muted-foreground hover:text-primary transition-colors">
                   My Private Vault & Drafts
                 </Link>

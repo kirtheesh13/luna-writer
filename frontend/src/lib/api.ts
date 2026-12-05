@@ -5,6 +5,7 @@ import {
   ReadingStats,
   User,
   VocabularyWord,
+  WeeklyImprovement,
   Writing,
   WritingEvaluation,
 } from '@/types';
@@ -21,6 +22,168 @@ function getAuthHeaders(): HeadersInit {
     headers['Authorization'] = `Bearer ${token}`;
   }
   return headers;
+}
+
+const CEFR_RANK_MAP: Record<string, number> = {
+  'PRE-A1': 0,
+  A1: 1,
+  A2: 2,
+  B1: 3,
+  B2: 4,
+  C1: 5,
+  C2: 6,
+};
+const RANK_CEFR_LIST: CefrLevel[] = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+function getUserScopeKey(): string {
+  try {
+    const raw = localStorage.getItem('luna_auth_user');
+    if (raw) {
+      const u = JSON.parse(raw);
+      if (u?.id) return `luna_records_${u.id}`;
+    }
+  } catch {}
+  return 'luna_records_guest';
+}
+
+function saveWritingToLocalScope(w: Writing) {
+  try {
+    const key = getUserScopeKey();
+    const list: Writing[] = JSON.parse(localStorage.getItem(key) || '[]');
+    const idx = list.findIndex((item) => item.id === w.id);
+    if (idx >= 0) list[idx] = w;
+    else list.unshift(w);
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {}
+}
+
+function removeWritingFromLocalScope(id: string) {
+  try {
+    const key = getUserScopeKey();
+    const list: Writing[] = JSON.parse(localStorage.getItem(key) || '[]');
+    localStorage.setItem(key, JSON.stringify(list.filter((item) => item.id !== id)));
+  } catch {}
+}
+
+function computeLocalWeeklyImprovement(items: Writing[]): WeeklyImprovement {
+  const now = Date.now();
+  const chronological = [...items].sort(
+    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  );
+
+  const buckets: Writing[][] = [[], [], [], []];
+  const timeline = chronological.map((w) => {
+    const rank = CEFR_RANK_MAP[(w.level || 'A1').toUpperCase()] ?? 1;
+    const score = w.ai_evaluation?.score ?? [35, 62, 74, 83, 89, 94, 98][rank] ?? 62;
+    const ageDays = Math.max(0, Math.floor((now - new Date(w.created_at).getTime()) / 86400000));
+    const bucketIdx = Math.floor(ageDays / 7);
+    if (bucketIdx >= 0 && bucketIdx < 4) buckets[bucketIdx].push(w);
+    return {
+      id: w.id,
+      title: w.title,
+      category: w.category,
+      cefr_level: RANK_CEFR_LIST[rank],
+      cefr_rank: rank,
+      score,
+      word_count: w.word_count,
+      status: w.status,
+      visibility: w.visibility,
+      date_label: new Date(w.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      created_at: w.created_at,
+    };
+  });
+
+  const labels = ['This Week', 'Last Week', '2 Weeks Ago', '3 Weeks Ago'];
+  const weekly_breakdown = [3, 2, 1, 0].map((b) => {
+    const entries = buckets[b];
+    const end = new Date(now - b * 7 * 86400000);
+    const start = new Date(now - (b * 7 + 6) * 86400000);
+    const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const count = entries.length;
+    if (count === 0) {
+      return {
+        week_label: labels[b],
+        date_range: `${fmt(start)} – ${fmt(end)}`,
+        write_up_count: 0,
+        avg_cefr_rank: null,
+        avg_cefr_level: null,
+        highest_cefr_level: null,
+        avg_score: null,
+        total_words: 0,
+      };
+    }
+    const ranks = entries.map((e) => CEFR_RANK_MAP[(e.level || 'A1').toUpperCase()] ?? 1);
+    const avgRank = Math.round((ranks.reduce((a, c) => a + c, 0) / count) * 100) / 100;
+    const maxRank = Math.max(...ranks);
+    const avgScore = Math.round(
+      entries.reduce((a, e) => a + (e.ai_evaluation?.score ?? [35, 62, 74, 83, 89, 94, 98][CEFR_RANK_MAP[(e.level || 'A1').toUpperCase()] ?? 1]), 0) / count
+    );
+    return {
+      week_label: labels[b],
+      date_range: `${fmt(start)} – ${fmt(end)}`,
+      write_up_count: count,
+      avg_cefr_rank: avgRank,
+      avg_cefr_level: RANK_CEFR_LIST[Math.round(avgRank)] || 'A1',
+      highest_cefr_level: RANK_CEFR_LIST[maxRank] || 'A1',
+      avg_score: avgScore,
+      total_words: entries.reduce((a, e) => a + (e.word_count || 0), 0),
+    };
+  });
+
+  const thisWeekCount = buckets[0].length;
+  const lastWeekCount = buckets[1].length;
+  const needsReminder = thisWeekCount <= 1;
+
+  return {
+    total_write_ups: chronological.length,
+    this_week_count: thisWeekCount,
+    last_week_count: lastWeekCount,
+    weekly_count_change: thisWeekCount - lastWeekCount,
+    needs_reminder: needsReminder,
+    reminder_title:
+      chronological.length === 0
+        ? 'Writing Habit Reminder: Start Your First Write-Up!'
+        : thisWeekCount === 0
+        ? 'Weekly Writing Reminder: 0 Write-Ups This Week'
+        : thisWeekCount === 1
+        ? 'Almost There: 1 Write-Up Written This Week'
+        : `Weekly Goal Reached: ${thisWeekCount} Write-Ups This Week!`,
+    reminder_message:
+      thisWeekCount <= 1
+        ? `You currently have ${thisWeekCount} write-up${thisWeekCount === 1 ? '' : 's'} this week. Write more than 1 write-up (at least 2) this week to track your CEFR progression!`
+        : `Great momentum! You have written ${thisWeekCount} write-ups this week.`,
+    weekly_goal: 2,
+    current_cefr_level: timeline.length ? timeline[timeline.length - 1].cefr_level : null,
+    highest_cefr_level: timeline.length
+      ? RANK_CEFR_LIST[Math.max(...timeline.map((t) => t.cefr_rank))]
+      : null,
+    previous_cefr_level: timeline.length >= 2 ? timeline[0].cefr_level : null,
+    cefr_level_change: timeline.length >= 2 ? timeline[timeline.length - 1].cefr_rank - timeline[0].cefr_rank : 0,
+    improvement_summary:
+      timeline.length >= 2
+        ? `Tracked progression across ${timeline.length} write-ups (${timeline[0].cefr_level} → ${timeline[timeline.length - 1].cefr_level}).`
+        : 'Add at least 2 write-ups to unlock comparative CEFR weekly growth insights.',
+    current_avg_score: timeline.length ? timeline[timeline.length - 1].score : null,
+    score_change: timeline.length >= 2 ? timeline[timeline.length - 1].score - timeline[0].score : null,
+    total_words_written: chronological.reduce((a, e) => a + (e.word_count || 0), 0),
+    this_week_words: buckets[0].reduce((a, e) => a + (e.word_count || 0), 0),
+    weekly_breakdown,
+    timeline,
+    category_breakdown: (['stories', 'articles', 'letters', 'emails'] as CategoryType[]).map((cat) => {
+      const catPts = timeline.filter((p) => p.category === cat);
+      return {
+        category: cat,
+        count: catPts.length,
+        best_cefr_level: catPts.length ? RANK_CEFR_LIST[Math.max(...catPts.map((p) => p.cefr_rank))] : null,
+        latest_cefr_level: catPts.length ? catPts[catPts.length - 1].cefr_level : null,
+        total_words: catPts.reduce((a, p) => a + p.word_count, 0),
+      };
+    }),
+    next_step_tips: [
+      'Write more than 1 write-up (> 1 piece) each week to steadily raise your CEFR mastery.',
+      'Use AI Quality Check in the Writing Studio to get level-specific vocabulary tips.',
+    ],
+  };
 }
 
 export const api = {
@@ -128,6 +291,80 @@ export const api = {
     return { items: [], total: 0 };
   },
 
+  async getWriteUpRecords(params?: {
+    category?: string;
+    status?: string;
+    level?: string;
+    search?: string;
+  }): Promise<{ items: Writing[]; total: number }> {
+    try {
+      const query = new URLSearchParams();
+      if (params?.category && params.category !== 'all') query.append('category', params.category);
+      if (params?.status && params.status !== 'all') query.append('status', params.status);
+      if (params?.level && params.level !== 'All') query.append('level', params.level);
+      if (params?.search?.trim()) query.append('search', params.search.trim());
+
+      const res = await fetch(`${API_BASE}/writings/user/records?${query.toString()}`, {
+        headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (!params?.category && !params?.status && !params?.level && !params?.search) {
+          try {
+            localStorage.setItem(getUserScopeKey(), JSON.stringify(data.items || []));
+          } catch {}
+        }
+        return data;
+      }
+    } catch (err) {
+      console.warn('API getWriteUpRecords fallback:', err);
+    }
+
+    let stored: Writing[] = [];
+    try {
+      stored = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
+    } catch {}
+
+    if (params?.category && params.category !== 'all') {
+      stored = stored.filter((w) => w.category === params.category);
+    }
+    if (params?.status && params.status !== 'all') {
+      stored = stored.filter((w) => w.status === params.status);
+    }
+    if (params?.level && params.level !== 'All') {
+      stored = stored.filter((w) => w.level === params.level);
+    }
+    if (params?.search?.trim()) {
+      const q = params.search.toLowerCase();
+      stored = stored.filter(
+        (w) =>
+          w.title.toLowerCase().includes(q) ||
+          w.topic.toLowerCase().includes(q) ||
+          w.content.toLowerCase().includes(q)
+      );
+    }
+    return { items: stored, total: stored.length };
+  },
+
+  async getWeeklyImprovement(): Promise<WeeklyImprovement> {
+    try {
+      const res = await fetch(`${API_BASE}/writings/user/weekly-improvement`, {
+        headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) return await res.json();
+    } catch (err) {
+      console.warn('API getWeeklyImprovement fallback:', err);
+    }
+
+    let stored: Writing[] = [];
+    try {
+      stored = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
+    } catch {}
+    return computeLocalWeeklyImprovement(stored);
+  },
+
   async createWriting(data: Partial<Writing>): Promise<Writing> {
     const res = await fetch(`${API_BASE}/writings`, {
       method: 'POST',
@@ -138,7 +375,9 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Failed to create writing' }));
       throw new Error(err.detail || 'Failed to create writing');
     }
-    return res.json();
+    const created: Writing = await res.json();
+    saveWritingToLocalScope(created);
+    return created;
   },
 
   async updateWriting(id: string, data: Partial<Writing>): Promise<Writing> {
@@ -148,7 +387,9 @@ export const api = {
       body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error('Failed to update writing');
-    return res.json();
+    const updated: Writing = await res.json();
+    saveWritingToLocalScope(updated);
+    return updated;
   },
 
   async deleteWriting(id: string): Promise<void> {
@@ -157,6 +398,7 @@ export const api = {
       headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error('Failed to delete writing');
+    removeWritingFromLocalScope(id);
   },
 
   // Reading & Achievements
@@ -277,12 +519,15 @@ export const api = {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify(data),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(45000),
       });
       if (res.ok) return await res.json();
     } catch (err) {
       console.warn('API evaluateWriting fallback:', err);
     }
+
+    const singMap: Record<string, string> = { stories: 'story', articles: 'article', letters: 'letter', emails: 'email' };
+    const singCat = singMap[data.category] || 'piece';
 
     // Heuristic client fallback if offline
     const words = data.content.trim().split(/\s+/).length;
@@ -292,7 +537,7 @@ export const api = {
       score: words < 25 ? 38 : Math.min(95, 60 + Math.round(words / 10)),
       can_publish: canPublish,
       verdict_message: canPublish
-        ? `Congratulations! Your ${data.category.slice(0, -1)} meets the CEFR standard and is eligible to publish!`
+        ? `Congratulations! Your ${singCat} meets the CEFR standard and is eligible to publish!`
         : 'Sorry, your writing is not up to the mark yet, but you can save it in your private folder to keep practicing!',
       word_count: words,
       lexical_diversity: '64%',
@@ -309,19 +554,22 @@ export const api = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(45000),
       });
       if (res.ok) return await res.json();
     } catch (err) {
       console.warn('API reading highlights fallback:', err);
     }
 
+    const singMap: Record<string, string> = { stories: 'story', articles: 'article', letters: 'letter', emails: 'email' };
+    const singCat = singMap[data.category] || 'piece';
+
     return {
       title: data.title,
       category: data.category,
       cefr_level: 'B1',
       cefr_explanation: 'Demonstrates intermediate B1 proficiency with clear sentence structures, evocative descriptions, and accessible narrative flow.',
-      breakdown: `This ${data.category.slice(0, -1)} sets a distinct tone with rich sensory pacing and natural progression.`,
+      breakdown: `This ${singCat} sets a distinct tone with rich sensory pacing and natural progression.`,
       highlights: [
         'Engaging opening that immediately grounds the reader in the scene.',
         'Sensory details that establish authentic atmosphere.',

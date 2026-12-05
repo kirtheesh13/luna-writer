@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -18,13 +18,23 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CategoryType, WritingEvaluation } from '@/types';
 
+const SINGULAR_LABEL: Record<CategoryType, string> = {
+  stories: 'story',
+  articles: 'article',
+  letters: 'letter',
+  emails: 'email',
+};
+
 export const WritingStudioPage: React.FC = () => {
+  const { id: routeWritingId } = useParams<{ id?: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { user, openAuthModal } = useAuth();
 
   // Category selection (default to stories or query param)
@@ -36,9 +46,10 @@ export const WritingStudioPage: React.FC = () => {
   const [isPrivate, setIsPrivate] = useState(false);
 
   // Studio states
-  const [writingId, setWritingId] = useState<string | null>(null);
+  const [writingId, setWritingId] = useState<string | null>(routeWritingId || null);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved');
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+  const skipNextAutoSaveRef = useRef(false);
 
   // AI Evaluation states
   const [isEvaluating, setIsEvaluating] = useState(false);
@@ -55,9 +66,50 @@ export const WritingStudioPage: React.FC = () => {
   const words = content.trim() ? content.trim().split(/\s+/).length : 0;
   const readingTime = Math.max(1, Math.ceil(words / 200));
 
+  const invalidateWriteUpQueries = () => {
+    queryClient.invalidateQueries({ queryKey: ['my_writeup_records'] });
+    queryClient.invalidateQueries({ queryKey: ['weekly_improvement'] });
+    queryClient.invalidateQueries({ queryKey: ['my_writings'] });
+    queryClient.invalidateQueries({ queryKey: ['writings'] });
+  };
+
+  // Load existing writing when opened via /studio/:id
+  useEffect(() => {
+    if (!routeWritingId) return;
+    let active = true;
+    api
+      .getWriting(routeWritingId)
+      .then((doc) => {
+        if (!active) return;
+        skipNextAutoSaveRef.current = true;
+        setWritingId(doc.id);
+        setTitle(doc.title);
+        setContent(doc.content);
+        setCategory(doc.category);
+        setTopic(doc.topic || 'General');
+        setIsPrivate(doc.visibility === 'private');
+        if (doc.ai_evaluation) {
+          setEvaluation(doc.ai_evaluation);
+          setCanPublish(doc.ai_evaluation.can_publish);
+        }
+        setSaveStatus('saved');
+      })
+      .catch((err) => {
+        if (active) setFlashMessage(err?.message || 'Could not load writing draft.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [routeWritingId]);
+
   // Auto-Save Effect (Debounced 2.5s)
   useEffect(() => {
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return;
+    }
     if (!title.trim() && !content.trim()) return;
+    if (content.trim().length < 5) return;
 
     setSaveStatus('unsaved');
     const timer = setTimeout(() => {
@@ -68,7 +120,12 @@ export const WritingStudioPage: React.FC = () => {
   }, [title, content, category, topic, isPrivate]);
 
   const performSave = async (manual = false) => {
-    if (!title.trim() && !content.trim()) return;
+    if (content.trim().length < 5) {
+      if (manual) {
+        setFlashMessage('Please write at least a few words before saving.');
+      }
+      return;
+    }
 
     setSaveStatus('saving');
     try {
@@ -77,9 +134,10 @@ export const WritingStudioPage: React.FC = () => {
         content,
         category,
         topic,
-        level: evaluation?.cefr_level || 'A1',
+        level: (evaluation?.cefr_level || 'AUTO') as any,
         status: 'draft' as const,
-        visibility: isPrivate ? ('private' as const) : ('public' as const),
+        visibility: 'private' as const,
+        ...(evaluation ? { ai_evaluation: evaluation } : {}),
       };
 
       if (writingId) {
@@ -91,9 +149,10 @@ export const WritingStudioPage: React.FC = () => {
 
       setSaveStatus('saved');
       setLastSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      invalidateWriteUpQueries();
 
       if (manual) {
-        setFlashMessage('Draft saved securely to your private workspace.');
+        setFlashMessage('Draft saved securely to your private workspace and Write-Up Records.');
         setTimeout(() => setFlashMessage(null), 4000);
       }
     } catch (err) {
@@ -121,6 +180,33 @@ export const WritingStudioPage: React.FC = () => {
 
       setEvaluation(result);
       setCanPublish(result.can_publish);
+
+      // Persist evaluated CEFR level & AI score immediately for Weekly Improvement tracking
+      try {
+        const evalPayload = {
+          title: title.trim() || 'Untitled Draft',
+          content,
+          category,
+          topic,
+          level: result.cefr_level,
+          ai_evaluation: result,
+        };
+        if (writingId) {
+          await api.updateWriting(writingId, evalPayload);
+        } else {
+          const created = await api.createWriting({
+            ...evalPayload,
+            status: 'draft',
+            visibility: 'private',
+          });
+          setWritingId(created.id);
+        }
+        setSaveStatus('saved');
+        setLastSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        invalidateWriteUpQueries();
+      } catch (saveErr) {
+        console.warn('Could not persist evaluation metadata:', saveErr);
+      }
 
       if (!result.can_publish) {
         // Flash message as specifically requested by user!
@@ -174,7 +260,7 @@ export const WritingStudioPage: React.FC = () => {
         topic,
         level: evalResult.cefr_level,
         status: 'published' as const,
-        visibility: 'public' as const,
+        visibility: isPrivate ? ('private' as const) : ('public' as const),
         ai_evaluation: evalResult,
       };
 
@@ -185,6 +271,7 @@ export const WritingStudioPage: React.FC = () => {
         setWritingId(created.id);
       }
 
+      invalidateWriteUpQueries();
       setPublishSuccess(true);
       try {
         confetti({
@@ -195,7 +282,7 @@ export const WritingStudioPage: React.FC = () => {
       } catch (e) {}
 
       setTimeout(() => {
-        navigate(`/${category}`);
+        navigate(isPrivate ? '/write-ups' : `/${category}`);
       }, 2500);
 
     } catch (e: any) {
@@ -338,10 +425,12 @@ export const WritingStudioPage: React.FC = () => {
         <div className="rounded-3xl border border-emerald-500/50 bg-emerald-500/15 p-8 text-center animate-fade-in shadow-2xl">
           <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
           <h3 className="mt-3 font-serif text-2xl font-bold text-foreground">
-            🎉 Successfully Published to the Community!
+            {isPrivate ? '🔒 Saved to Your Private Vault!' : '🎉 Successfully Published to the Community!'}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Your {category.slice(0, -1)} has passed the AI check and is now live in the {category} showcase for everyone to read. Redirecting...
+            {isPrivate
+              ? `Your ${SINGULAR_LABEL[category]} passed the AI check and is saved privately in My Write-Ups. Redirecting...`
+              : `Your ${SINGULAR_LABEL[category]} has passed the AI check and is now live in the ${category} showcase for everyone to read. Redirecting...`}
           </p>
         </div>
       )}
@@ -384,7 +473,7 @@ export const WritingStudioPage: React.FC = () => {
         <div>
           <input
             type="text"
-            placeholder={`Title of your ${category.slice(0, -1)}...`}
+            placeholder={`Title of your ${SINGULAR_LABEL[category]}...`}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="w-full font-serif text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-foreground placeholder:text-muted-foreground/40 bg-transparent border-none outline-hidden focus:ring-0"
@@ -413,7 +502,7 @@ export const WritingStudioPage: React.FC = () => {
         {/* Content Textarea */}
         <textarea
           rows={16}
-          placeholder={`Begin writing your ${category.slice(0, -1)} here...\n\nPour your ideas freely. Auto-save is on, so every sentence is protected.`}
+          placeholder={`Begin writing your ${SINGULAR_LABEL[category]} here...\n\nPour your ideas freely. Auto-save is on, so every sentence is protected.`}
           value={content}
           onChange={(e) => setContent(e.target.value)}
           className="w-full resize-y rounded-3xl border border-input bg-background/50 p-4 sm:p-6 text-sm sm:text-base leading-relaxed text-foreground placeholder:text-muted-foreground/40 focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 shadow-inner"

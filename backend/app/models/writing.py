@@ -29,12 +29,13 @@ class WritingCreate(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     category: str = "stories"
     topic: str = "General"
-    level: str = "A1"
+    level: Optional[str] = None
     status: str = "draft"
     visibility: str = "private"
     content: str = Field(..., min_length=5)
     description: Optional[str] = ""
     tags: Optional[List[str]] = Field(default_factory=list)
+    ai_evaluation: Optional[Dict[str, Any]] = None
 
 class WritingUpdate(BaseModel):
     title: Optional[str] = None
@@ -72,3 +73,56 @@ class WritingListResponse(BaseModel):
     items: List[WritingOut]
     total: int
     category: Optional[str] = None
+
+class WeeklyMetricOut(BaseModel):
+    week_label: str
+    date_range: str
+    write_up_count: int
+    avg_cefr_rank: Optional[float] = None
+    avg_cefr_level: Optional[str] = None
+    highest_cefr_level: Optional[str] = None
+    avg_score: Optional[int] = None
+    total_words: int
+
+class TimelinePointOut(BaseModel):
+    id: str
+    title: str
+    category: str
+    cefr_level: str
+    cefr_rank: int
+    score: int
+    word_count: int
+    status: str
+    visibility: str
+    date_label: str
+    created_at: datetime
+
+class CategoryProgressOut(BaseModel):
+    category: str
+    count: int
+    best_cefr_level: Optional[str] = None
+    latest_cefr_level: Optional[str] = None
+    total_words: int
+
+class WeeklyImprovementOut(BaseModel):
+    total_write_ups: int
+    this_week_count: int
+    last_week_count: int
+    weekly_count_change: int
+    needs_reminder: bool
+    reminder_title: str
+    reminder_message: str
+    weekly_goal: int = 2
+    current_cefr_level: Optional[str] = None
+    highest_cefr_level: Optional[str] = None
+    previous_cefr_level: Optional[str] = None
+    cefr_level_change: int = 0
+    improvement_summary: str
+    current_avg_score: Optional[int] = None
+    score_change: Optional[int] = None
+    total_words_written: int = 0
+    this_week_words: int = 0
+    weekly_breakdown: List[WeeklyMetricOut]
+    timeline: List[TimelinePointOut]
+    category_breakdown: List[CategoryProgressOut]
+    next_step_tips: List[str]

@@ -900,5 +900,193 @@ Please accept, Excellency, the renewed assurances of my highest consideration an
 
 Henri de Beaufort  
 Special Envoy for Maritime & Multilateral Affairs"""
+        },
+        {
+            "id": "w-d808ee24",
+            "title": "**The Weight of Masonry**",
+            "category": "stories",
+            "topic": "Family & Legacy",
+            "level": "B1",
+            "status": "published",
+            "visibility": "public",
+            "author_name": "Luna Contributor",
+            "description": "Arthur wrestles with an agonizing dilemma over selling his crumbling ancestral estate until Clara helps him see the difference between memory and masonry.",
+            "tags": ["Family", "Heritage", "Reflection"],
+            "word_count": 503,
+            "reading_time_minutes": 3,
+            "is_sample": False,
+            "created_at": base_time - timedelta(days=12),
+            "updated_at": base_time - timedelta(days=12),
+            "content": """The crisp autumn air carried the sharp, resinous scent of pine, yet Arthur remained oblivious to the sensory richness of the forest. He sat on the decaying trunk of a fallen oak, his hands clasped tightly, staring at the tarnished silver pocket watch resting in his palm. It was an heirloom, passed down through four generations of men who had all, in their own time, succumbed to the quiet tyranny of regret.
+
+For months, Arthur had wrestled with an agonizing dilemma—one that threatened to dismantle the fragile architecture of his family's legacy. The old estate, crumbling beneath the weight of unpaid taxes and neglected maintenance, had to be sold. Yet, doing so felt like an unforgiving betrayal of his ancestors, a tacit admission that he was the weak link in an unbroken chain of stoic resilience. Every room in the manor house exhaled memories: the faint aroma of his grandfather’s pipe tobacco, the creak of the floorboards outside the nursery, the sunlit library where his father had imparted lessons on honor and endurance.
+
+A rustle of dry leaves broke his reverie. Arthur looked up to see Clara, his younger sister, walking down the winding trail. Unlike Arthur, who wore his anxiety like heavy armor, Clara moved with an unburdened lightness, her expression serene despite the impending crisis.
+
+"I knew I’d find you here," she said gently, coming to a halt beside the fallen oak. "You always retreat to the woods when the world becomes too noisy."
+
+Arthur sighed, rubbing his weary eyes. "I’m trying to discern the right path, Clara. But every option seems fraught with irreversible consequences. If we sell the estate, we erase our past. If we keep it, we plunge ourselves into financial ruin. It’s an insuperable paradox."
+
+Clara leaned against a nearby birch tree, crossing her arms. "You’re confusing memory with masonry, Arthur. The house is merely brick and mortar—an edifice that requires capital we simply do not possess. Our ancestors didn’t build a legacy so that we would become its prisoners. They built it to give us a foundation to live our own lives."
+
+Her words hung in the stillness of the afternoon. Arthur looked down at the pocket watch again. The second hand ticked rhythmically, oblivious to his anguish, marking the relentless passage of time. He realized then that his reluctance to let go was rooted not in reverence, but in a profound fear of the unknown. He had conflated preservation with loyalty, failing to see that holding onto a dying past was stifling their future.
+
+"Perhaps," Arthur admitted softly, the tension in his shoulders beginning to yield, "I have been measuring our worth by what we retain, rather than what we create."
+
+Clara offered a warm, subtle smile. "Then let us create something new."
+
+With a deliberate click, Arthur closed the pocket watch and slipped it into his coat pocket. As they turned to walk back toward the house together, the burden of indecision finally lifted, replaced by a quiet, resolute acceptance of whatever lay ahead."""
+        },
+        {
+            "id": "w-8dfe8ab8",
+            "title": "Children's Day",
+            "category": "stories",
+            "topic": "Childhood & Joy",
+            "level": "A2",
+            "status": "published",
+            "visibility": "public",
+            "author_name": "Luna Contributor",
+            "description": "Teacher Colson shares the heartwarming story of David to remind his exhausted students to cherish the joy of childhood.",
+            "tags": ["School", "Childhood", "Inspiration"],
+            "word_count": 796,
+            "reading_time_minutes": 5,
+            "is_sample": False,
+            "created_at": base_time - timedelta(days=10),
+            "updated_at": base_time - timedelta(days=10),
+            "content": """On the bright, crisp morning of November 14th, a witty teacher named Colson found his students looking unusually downcast. Hoping to lift their spirits, he turned toward them and grabbed their attention.
+
+"Good morning, students! I know you are all bored and exhausted after your examinations, aren't you?" Colson asked with a gentle smile.
+
+"Yeah, sir, indeed we are. We are bored and exhausted after the examination; it doesn't even feel like Children's Day," one student replied.
+
+Colson nodded thoughtfully. "Hmm, that being said, let me narrate to you the story of a man who had never been happy and never enjoyed his childhood. If you are ready to listen, I would convey the story to you."
+
+The students readily and eagerly agreed, and the teacher began to narrate.
+
+On a cold, foggy day, a noble man named David was walking through his hometown. It had been decades since he last visited, and as he crossed a street, a vivid flash of memory suddenly sparked in his mind.
+
+He visualized two boys playing together at a park alongside his younger self—and soon, David recognized them as none other than his childhood friends. In the memory, he watched his younger self take his bike and ride eagerly toward the park. Once he reached it, a strange, unusual sensation washed over his mind. In the vision, the young David suddenly turned, looked elsewhere, and recollected a moment when he and his father were together.
+
+"David, it is already late!" his father's voice echoed in the memory. "Now stop playing. We have to reach school before 8:00, so get on the bike."
+
+With that sudden thought snapping him back to reality, older David felt a heavy wave of exhaustion—yet there was something deeply fascinating about the memory. He sat down on a wooden bench, watching other children play. The joyous scene made him realize just how stressful his own life had been, and he felt a deep ache for the joy he had missed in himself for the past twenty-one years.
+
+After some time, the sky turned dark, and heavy water droplets began to fall. Seeking shelter from the rain at a nearby tea shop to keep himself from getting wet, David paused to rest. Exhausted after a long, busy adventure, sipping a hot cup of tea felt simple, yet the warmth and emotion it conveyed were spectacular. As the rain began to settle outside, David felt refreshed, listening quietly to the local radio playing in the background.
+
+Once the rain stopped, he took his bike and rode on to visit his old school. The moment he arrived, his mind filled with peace and calm. It was already 4:00 PM, and the final bell rang. David watched students rushing out to go home, and after some time, parents arrived to pick them all up. Soon, the campus became completely still and silent.
+
+David walked into the management office, where he recognized one of his old friends working as a teacher.
+
+"Hey, Tim! It's so nice to see you," David said, stepping over. "How are you? How long have you been working here?"
+
+Tim looked up, surprised and delighted. "Hey, David! It has been years since we last met. You were always so busy abroad—and even during our school days, you were so studious and did not enjoy even a single moment. Sorry, I forgot to inform you how long I have been working here; it has been almost five years now."
+
+Sitting down together, David and Tim shared a heartfelt discussion that eventually helped relieve David from the stress of his life abroad. Continuing their amusing conversation, the two walked together to Tim's house.
+
+"It is one of my best moments ever in my life, and I would never forget this," David said warmly to Tim.
+
+Tim smiled and looked at his friend. "You had wasted your childhood, David, but make your present memorable and pleasant. Come to my house often—we can make our lives truly precious."
+
+David nodded with quiet resolve. "Of course, I would come. I feel bad for my past, but I am resolute that my life from here onwards will be filled with joy and pleasure."
+
+Teacher Colson paused his story, looking around the classroom at his engaged students.
+
+"That is the end of the story," Colson said softly.
+
+One of the students raised a hand and asked, "Now, is David happily living?"
+
+Colson smiled warmly. "From then on, David spent his life happily. From this story, we can understand that we must enjoy our childhood happily, as those are the most precious moments in our lives. So enjoy your childhood—and enjoy your Children's Day!"
+
+After that day, the students enjoyed each and every moment of their lives, while learning wholeheartedly for their academics too."""
+        },
+        {
+            "id": "w-94cad4cb",
+            "title": "Lighthouse at the end of the time.",
+            "category": "stories",
+            "topic": "Fantasy & Wonder",
+            "level": "B1",
+            "status": "published",
+            "visibility": "public",
+            "author_name": "Luna Contributor",
+            "description": "Every night at 11:59, Mara watches a mysterious light on the horizon—until the night she takes her grandfather's brass key up the locked stairs.",
+            "tags": ["Fantasy", "Mystery", "Moon"],
+            "word_count": 501,
+            "reading_time_minutes": 3,
+            "is_sample": False,
+            "created_at": base_time - timedelta(days=5),
+            "updated_at": base_time - timedelta(days=5),
+            "content": """Every night at 11:59, a lighthouse appeared on the horizon.
+
+Mara was the only one who saw it.
+
+She lived on a cliff above the sea, where the old lighthouse had been dark for thirty years. The village said it was haunted. Mara’s grandfather, who had built it, said it was broken. Before he died, he gave her the brass key to its locked lantern room.
+
+“Don’t go up there after midnight,” he told her.
+
+Then he smiled, as if he’d just told a joke.
+
+For years, Mara obeyed. She watched the distant light blink once, twice, three times—and vanish at midnight exactly.
+
+On the night the sea froze, she took the key upstairs.
+
+The lantern room smelled of salt and burnt sugar. At its center stood a little brass door that hadn’t been there before. Mara turned the key. The door swung open onto a staircase spiraling down into darkness.
+
+At the bottom waited a boy with wet hair and a paper crown.
+
+“You’re late,” he said.
+
+“Late for what?”
+
+“For saving the moon.”
+
+He pointed through a round window. Beyond it, the sea was not frozen. It stretched beneath a sky thick with stars—and the moon was sinking into the water, trailing silver sparks.
+
+Mara looked back at the boy. “Who are you?”
+
+“Jonah. I was the lighthouse keeper before your grandfather.”
+
+“That was a hundred years ago.”
+
+“Time gets tangled around here.” He handed her the paper crown. “The moon fell once before. Someone has to guide it home.”
+
+Mara almost laughed. Then she saw the moon’s reflection shudder. A black shape moved beneath it, vast as a mountain.
+
+“What happens if it reaches the bottom?”
+
+“Night forgets how to end.”
+
+The lighthouse’s beam swept across the water. Wherever it touched, the black shape recoiled. Mara understood then: the light wasn’t meant for ships. It was a path, stretched across impossible distance.
+
+“But the lamp is broken.”
+
+Jonah nodded toward the crown. “It needs a name.”
+
+Mara stared at him. “A name?”
+
+“Everything lost needs someone to call it back.”
+
+The black shape rose. The water climbed the window.
+
+Mara thought of her grandfather’s hands, forever smelling of brass polish. She thought of the village asleep beneath the cliff, trusting the dark to pass. Then she thought of the moon—lonely, luminous, slipping away.
+
+“Come home,” she said.
+
+The lighthouse blazed.
+
+Its beam crossed the sea and wrapped around the moon like a golden thread. The black shape shrieked without sound. The moon climbed the thread, higher and higher, until it settled back into the sky.
+
+The window filled with dawn.
+
+When Mara blinked, she stood alone in the lantern room. The brass door was gone. In her hands lay the paper crown, damp with seawater.
+
+Outside, the old lighthouse shone for the first time in thirty years.
+
+And far above it, the moon gave one small, silver wink.
+
+The next night, at 11:59, Mara saw a light on the horizon.
+
+This time, it blinked three times.
+
+Then waited."""
         }
     ]
