@@ -51,11 +51,17 @@ app.include_router(uploads.router)
 
 @app.get("/api/health", tags=["Health"])
 async def health_check():
+    uri = (settings.MONGODB_URI or "").lower()
+    if db_manager.is_connected_to_mongo:
+        db_target = "local" if ("localhost" in uri or "127.0.0.1" in uri) else "cloud_atlas"
+    else:
+        db_target = "embedded"
     return {
         "status": "healthy",
         "project": settings.PROJECT_NAME,
         "version": settings.PROJECT_VERSION,
         "database": "mongodb_beanie" if db_manager.is_connected_to_mongo else "embedded_persistent",
+        "database_target": db_target,
         "gemini_ai": bool(settings.GEMINI_API_KEY)
     }
 

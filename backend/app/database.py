@@ -2,11 +2,13 @@ import asyncio
 import json
 import logging
 import os
+import re
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import certifi
 from beanie import init_beanie
 from pymongo import AsyncMongoClient
 from pymongo.errors import ServerSelectionTimeoutError
@@ -21,6 +23,12 @@ from backend.app.services.seed_data import get_sample_writings
 logger = logging.getLogger("luna_writer.database")
 
 DB_FILE = settings.DATA_DIR / "luna_embedded_db.json"
+
+
+def _mask_mongo_uri(uri: str) -> str:
+    """Mask embedded credentials before writing MongoDB URIs to logs."""
+    return re.sub(r"://([^:@/]+):([^@/]+)@", r"://\1:***@", uri or "")
+
 
 class DatabaseManager:
     def __init__(self):
@@ -73,8 +81,23 @@ class DatabaseManager:
     async def connect(self):
         """Initialize MongoDB with Beanie & AsyncMongoClient. Fallback to embedded persistence if unreachable."""
         try:
-            logger.info(f"Connecting to MongoDB at {settings.MONGODB_URI} using PyMongo AsyncMongoClient...")
-            self.client = AsyncMongoClient(settings.MONGODB_URI, serverSelectionTimeoutMS=2000)
+            uri = (settings.MONGODB_URI or "").strip()
+            if not uri:
+                raise ValueError("MONGODB_URI is empty.")
+
+            is_local = ("localhost" in uri) or ("127.0.0.1" in uri)
+            timeout_ms = 2000 if is_local else 10000
+            masked_uri = _mask_mongo_uri(uri)
+
+            logger.info(f"Connecting to MongoDB at {masked_uri} using PyMongo AsyncMongoClient...")
+            client_kwargs: Dict[str, Any] = {
+                "serverSelectionTimeoutMS": timeout_ms,
+                "connectTimeoutMS": timeout_ms,
+            }
+            if uri.startswith("mongodb+srv://") or "tls=true" in uri.lower() or "ssl=true" in uri.lower():
+                client_kwargs["tlsCAFile"] = certifi.where()
+
+            self.client = AsyncMongoClient(uri, **client_kwargs)
             
             # Ping database to confirm live connection
             await self.client.admin.command('ping')
