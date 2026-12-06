@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Link, useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -18,9 +20,10 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { matchVocabWordInText } from '@/lib/vocabMatcher';
 import { CategoryType, WritingEvaluation } from '@/types';
 
 const SINGULAR_LABEL: Record<CategoryType, string> = {
@@ -66,11 +69,29 @@ export const WritingStudioPage: React.FC = () => {
   const words = content.trim() ? content.trim().split(/\s+/).length : 0;
   const readingTime = Math.max(1, Math.ceil(words / 200));
 
+  const { data: savedVocab = [] } = useQuery({
+    queryKey: ['my_vocabulary', user?.id ?? 'guest'],
+    queryFn: () => api.getVocabulary(),
+  });
+
+  const liveMatchedVocab = useMemo(
+    () => savedVocab.filter((item) => Boolean(matchVocabWordInText(item.word, content))),
+    [savedVocab, content]
+  );
+
+  const insertVocabWord = (word: string) => {
+    setContent((prev) => {
+      const trimmed = prev.trimEnd();
+      return trimmed ? `${trimmed} ${word}` : `${word} `;
+    });
+  };
+
   const invalidateWriteUpQueries = () => {
     queryClient.invalidateQueries({ queryKey: ['my_writeup_records'] });
     queryClient.invalidateQueries({ queryKey: ['weekly_improvement'] });
     queryClient.invalidateQueries({ queryKey: ['my_writings'] });
     queryClient.invalidateQueries({ queryKey: ['writings'] });
+    queryClient.invalidateQueries({ queryKey: ['vocabulary_usage'] });
   };
 
   // Load existing writing when opened via /studio/:id
@@ -499,6 +520,64 @@ export const WritingStudioPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Saved Vocabularies Live Tracker & Prompt Strip */}
+        <div className="rounded-2xl border border-border/80 bg-secondary/25 px-4 py-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+              <Bookmark className="h-3.5 w-3.5 text-primary" />
+              <span>Saved Reading Vocabularies</span>
+              {savedVocab.length > 0 && (
+                <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-bold text-emerald-500">
+                  {liveMatchedVocab.length}/{savedVocab.length} used in draft
+                </span>
+              )}
+            </div>
+            <Link
+              to="/vocabulary"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline"
+            >
+              <span>Open Word Bank</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+
+          {savedVocab.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {savedVocab.slice(0, 14).map((item) => {
+                const isUsed = Boolean(matchVocabWordInText(item.word, content));
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => insertVocabWord(item.word)}
+                    title={`From "${item.source_title || 'Reading'}": ${item.definition || 'Click to insert word into draft'}`}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all ${
+                      isUsed
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold'
+                        : 'border-border bg-background/70 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                    }`}
+                  >
+                    <span>{isUsed ? '✓' : '+'}</span>
+                    <span>{item.word}</span>
+                  </button>
+                );
+              })}
+              {savedVocab.length > 14 && (
+                <Link
+                  to="/vocabulary"
+                  className="text-[11px] font-semibold text-primary hover:underline px-1.5"
+                >
+                  +{savedVocab.length - 14} more
+                </Link>
+              )}
+            </div>
+          ) : (
+            <p className="text-[11px] text-muted-foreground">
+              Save unfamiliar words while reading stories, articles, letters, or emails—AI will automatically track when you reuse them in your next write-up.
+            </p>
+          )}
+        </div>
+
         {/* Content Textarea */}
         <textarea
           rows={16}
@@ -577,10 +656,10 @@ export const WritingStudioPage: React.FC = () => {
             {evaluation.verdict_message}
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Strengths */}
-            <div className="rounded-2xl border border-border p-4 bg-background/50 shadow-xs">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-primary">Strengths</h4>
+            <div className="rounded-2xl border border-emerald-500/25 p-4 bg-background/50 shadow-xs">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-500">Strengths</h4>
               <ul className="mt-2 space-y-1.5 text-xs text-muted-foreground">
                 {evaluation.strengths.map((s, i) => (
                   <li key={i} className="flex items-start gap-1.5">
@@ -591,8 +670,30 @@ export const WritingStudioPage: React.FC = () => {
               </ul>
             </div>
 
+            {/* Drawbacks & Weaknesses */}
+            <div className="rounded-2xl border border-rose-500/25 p-4 bg-rose-500/5 shadow-xs">
+              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-500">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>Drawbacks & Weaknesses</span>
+              </h4>
+              <ul className="mt-2 space-y-1.5 text-xs text-muted-foreground">
+                {(evaluation.drawbacks && evaluation.drawbacks.length > 0) ? (
+                  evaluation.drawbacks.map((d, i) => (
+                    <li key={i} className="flex items-start gap-1.5">
+                      <span className="text-rose-500 font-bold">!</span>
+                      <span>{d}</span>
+                    </li>
+                  ))
+                ) : (
+                  <li className="text-muted-foreground/80">
+                    No major structural drawbacks spotted in this draft—keep refining nuance and rhythm.
+                  </li>
+                )}
+              </ul>
+            </div>
+
             {/* Improvement Tips */}
-            <div className="rounded-2xl border border-border p-4 bg-background/50 shadow-xs">
+            <div className="rounded-2xl border border-amber-500/25 p-4 bg-background/50 shadow-xs">
               <h4 className="text-xs font-bold uppercase tracking-wider text-amber-500">How to Elevate Your Craft</h4>
               <ul className="mt-2 space-y-1.5 text-xs text-muted-foreground">
                 {evaluation.improvement_tips.map((t, i) => (
@@ -603,6 +704,99 @@ export const WritingStudioPage: React.FC = () => {
                 ))}
               </ul>
             </div>
+          </div>
+
+          {/* Saved Vocabularies Transfer Review */}
+          <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bookmark className="h-4 w-4 text-primary" />
+                <h4 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-primary">
+                  Saved Vocabularies Review (From Reading)
+                </h4>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                  {(evaluation.saved_vocabularies_used ?? []).length} Used
+                  {typeof evaluation.saved_vocabularies_total === 'number' && evaluation.saved_vocabularies_total > 0
+                    ? ` of ${evaluation.saved_vocabularies_total} Saved`
+                    : ''}
+                </span>
+                <Link
+                  to="/vocabulary"
+                  className="text-[11px] font-bold text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Word Bank</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+
+            {evaluation.saved_vocabularies_summary && (
+              <p className="text-xs sm:text-sm text-foreground leading-relaxed">
+                {evaluation.saved_vocabularies_summary}
+              </p>
+            )}
+
+            {(evaluation.saved_vocabularies_used ?? []).length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                {(evaluation.saved_vocabularies_used ?? []).map((item, idx) => (
+                  <div
+                    key={`${item.word}-${idx}`}
+                    className="rounded-xl border border-emerald-500/30 bg-background/80 p-3.5 space-y-1.5 shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-serif text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                          {item.word}
+                        </span>
+                        {item.matched_form &&
+                          item.matched_form.toLowerCase() !== item.word.toLowerCase() && (
+                            <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                              used as “{item.matched_form}”
+                            </span>
+                          )}
+                      </div>
+                      {item.source_title && (
+                        <span className="text-[10px] font-medium text-muted-foreground">
+                          From: {item.source_title}
+                        </span>
+                      )}
+                    </div>
+                    {item.definition && (
+                      <p className="text-[11px] text-muted-foreground">{item.definition}</p>
+                    )}
+                    {item.ai_comment && (
+                      <p className="text-xs text-foreground font-medium bg-emerald-500/10 rounded-lg px-2.5 py-1.5 border border-emerald-500/20">
+                        {item.ai_comment}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(evaluation.saved_vocabularies_suggested ?? []).length > 0 && (
+              <div className="pt-1 border-t border-border/50 space-y-1.5">
+                <p className="text-[11px] font-semibold text-muted-foreground">
+                  Saved words still waiting to be tried in your next write-up:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(evaluation.saved_vocabularies_suggested ?? []).map((item, idx) => (
+                    <span
+                      key={`${item.word}-sug-${idx}`}
+                      title={`${item.source_title ? `From "${item.source_title}": ` : ''}${item.definition || ''}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] text-foreground"
+                    >
+                      <span className="font-semibold text-primary">{item.word}</span>
+                      {item.source_title && (
+                        <span className="text-muted-foreground/80">• {item.source_title}</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

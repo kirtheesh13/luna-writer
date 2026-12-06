@@ -135,6 +135,9 @@ export const ReaderPage: React.FC = () => {
           'Effective narrative tone and cohesive scene construction.',
           'Atmospheric pacing that draws the reader in.',
         ],
+        drawbacks: [
+          'Pacing in middle transitions could bridge emotional shifts more smoothly.',
+        ],
         learning_takeaways: [
           { technique: 'Pacing & Tone', explanation: 'Balances descriptive pacing with narrative momentum.' },
         ],

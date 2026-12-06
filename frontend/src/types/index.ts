@@ -34,6 +34,14 @@ export interface Writing {
   ai_evaluation?: WritingEvaluation | null;
 }
 
+export interface SavedVocabularyUsage {
+  word: string;
+  matched_form?: string;
+  definition?: string;
+  source_title?: string | null;
+  ai_comment?: string;
+}
+
 export interface WritingEvaluation {
   cefr_level: CefrLevel;
   score: number;
@@ -43,8 +51,13 @@ export interface WritingEvaluation {
   lexical_diversity: string;
   avg_sentence_length: number;
   strengths: string[];
+  drawbacks?: string[];
   vocabulary_gems: string[];
   improvement_tips: string[];
+  saved_vocabularies_used?: SavedVocabularyUsage[];
+  saved_vocabularies_suggested?: SavedVocabularyUsage[];
+  saved_vocabularies_total?: number;
+  saved_vocabularies_summary?: string;
 }
 
 export interface ReadingHighlight {
@@ -54,6 +67,7 @@ export interface ReadingHighlight {
   cefr_explanation?: string;
   breakdown: string;
   highlights: string[];
+  drawbacks?: string[];
   learning_takeaways: {
     technique: string;
     explanation: string;
@@ -63,6 +77,13 @@ export interface ReadingHighlight {
     definition: string;
     sample: string;
   }[];
+}
+
+export interface VocabularyUsageEntry {
+  id: string;
+  title: string;
+  category: CategoryType;
+  matched_form: string;
 }
 
 export interface Badge {

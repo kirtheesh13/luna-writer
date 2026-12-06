@@ -290,6 +290,89 @@ def run_tests():
         assert del1.status_code == 200 and del2.status_code == 200
         print("  Test drafts cleaned up successfully.")
 
+        # 12. AI Drawbacks + Saved Vocabularies Layout APIs + Next Write-Up Vocabulary Transfer Review
+        print("\n--- Test 12: AI Drawbacks, Word Bank & Saved Vocab Transfer Review ---")
+        # Verify Reader AI Review includes drawbacks
+        assert isinstance(hl_json.get("drawbacks"), list) and len(hl_json["drawbacks"]) >= 1, (
+            f"Reader AI Review missing drawbacks: {hl_json}"
+        )
+        print(f"  Reader AI Review drawbacks verified: {len(hl_json['drawbacks'])} item(s)")
+
+        # Save two vocabularies from reading
+        v1_res = client.post("/api/vocabulary", json={
+            "word": "ephemeral",
+            "definition": "Lasting for a very short time.",
+            "example_sentence": "The ephemeral glow of dusk faded across the quiet harbor.",
+            "synonyms": ["fleeting", "transient"],
+            "source_title": "The Floating Lanterns",
+        }, headers=auth_headers)
+        v2_res = client.post("/api/vocabulary", json={
+            "word": "resilience",
+            "definition": "The capacity to recover quickly from difficulties.",
+            "example_sentence": "Her quiet resilience carried the village through winter.",
+            "synonyms": ["fortitude", "tenacity"],
+            "source_title": "The Silent Garden",
+        }, headers=auth_headers)
+        assert v1_res.status_code == 200 and v2_res.status_code == 200
+        v1 = v1_res.json()
+        v2 = v2_res.json()
+
+        # Toggle mastery state on v1
+        mastery_res = client.patch(f"/api/vocabulary/{v1['id']}/mastery", json={"mastery": "mastered"}, headers=auth_headers)
+        assert mastery_res.status_code == 200
+        assert mastery_res.json()["mastery"] == "mastered"
+
+        # Save a temporary draft using 'ephemeral' so GET /api/vocabulary/usage verifies cross-reference
+        vocab_draft_res = client.post("/api/writings", json={
+            "title": "Harbor Dusk",
+            "content": (
+                "Along the wooden pier, every lantern held an ephemeral shimmer over dark water. "
+                "We walked slowly past anchored boats, listening to distant bells and watching patient fishermen mend their nets before nightfall."
+            ),
+            "category": "stories",
+            "topic": "General",
+            "status": "draft",
+            "visibility": "private",
+        }, headers=auth_headers)
+        assert vocab_draft_res.status_code == 200
+        vocab_draft = vocab_draft_res.json()
+
+        usage_res = client.get("/api/vocabulary/usage", headers=auth_headers)
+        assert usage_res.status_code == 200
+        usage_json = usage_res.json()
+        ephemeral_hits = usage_json["usage"].get("ephemeral", [])
+        assert any(hit["id"] == vocab_draft["id"] for hit in ephemeral_hits), (
+            f"Expected /api/vocabulary/usage to detect 'ephemeral' in Harbor Dusk: {usage_json}"
+        )
+
+        # Evaluate next write-up with auth_headers -> must include drawbacks + saved_vocabularies_used from DB
+        eval_vocab_res = client.post("/api/evaluate/writing", json={
+            "title": "Harbor Dusk",
+            "content": vocab_draft["content"],
+            "category": "stories",
+        }, headers=auth_headers)
+        assert eval_vocab_res.status_code == 200
+        ev_json = eval_vocab_res.json()
+        assert isinstance(ev_json.get("drawbacks"), list) and len(ev_json["drawbacks"]) >= 1, (
+            f"Writing AI Evaluation missing drawbacks: {ev_json}"
+        )
+        used_words = {item["word"].lower(): item for item in ev_json.get("saved_vocabularies_used", [])}
+        assert "ephemeral" in used_words, (
+            f"Expected saved vocabulary 'ephemeral' in saved_vocabularies_used: {ev_json}"
+        )
+        assert used_words["ephemeral"].get("source_title") == "The Floating Lanterns", used_words["ephemeral"]
+        assert ev_json.get("saved_vocabularies_summary"), "Missing saved_vocabularies_summary"
+        print(
+            f"  AI Drawbacks ({len(ev_json['drawbacks'])}) & Vocab Transfer Verified: "
+            f"used={list(used_words.keys())}, suggested={[s['word'] for s in ev_json.get('saved_vocabularies_suggested', [])]}"
+        )
+
+        # Clean up Test 12 draft and vocab entries
+        assert client.delete(f"/api/writings/{vocab_draft['id']}", headers=auth_headers).status_code == 200
+        assert client.delete(f"/api/vocabulary/{v1['id']}", headers=auth_headers).status_code == 200
+        assert client.delete(f"/api/vocabulary/{v2['id']}", headers=auth_headers).status_code == 200
+        print("  Test 12 vocabularies and draft cleaned up successfully.")
+
     print("\n" + "=" * 60)
     print("ALL TESTS PASSED WITH 100% SUCCESS!")
     print("=" * 60)

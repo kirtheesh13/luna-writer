@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   BookOpen,
+  Bookmark,
   Feather,
   FileText,
   Flame,
@@ -47,6 +48,7 @@ export const Navbar: React.FC = () => {
     { name: 'Achievements', path: '/achievements', icon: Trophy },
     { name: 'My Write-Ups', path: '/write-ups', icon: FileText },
     { name: 'Weekly Growth', path: '/weekly-growth', icon: TrendingUp, showDot: needsWeeklyReminder },
+    { name: 'Word Bank', path: '/vocabulary', icon: Bookmark },
   ];
 
   const isActive = (path: string) => {
@@ -81,7 +83,7 @@ export const Navbar: React.FC = () => {
               <Link
                 key={link.path}
                 to={link.path}
-                className={`relative rounded-lg px-2 xl:px-2.5 py-1.5 text-xs xl:text-sm font-medium whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                className={`relative rounded-lg px-1.5 xl:px-2.5 py-1.5 text-[11px] xl:text-sm font-medium whitespace-nowrap transition-all flex items-center gap-1 xl:gap-1.5 ${
                   active
                     ? 'bg-secondary text-primary shadow-xs font-semibold'
                     : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'

@@ -53,6 +53,7 @@ export const DashboardPage: React.FC = () => {
     mutationFn: (id: string) => api.deleteVocabulary(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['my_vocabulary'] });
+      queryClient.invalidateQueries({ queryKey: ['vocabulary_usage'] });
     },
   });
 
@@ -304,8 +305,14 @@ export const DashboardPage: React.FC = () => {
       {/* Tab 3: Vocabulary Vault */}
       {activeTab === 'vocabulary' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground px-1">
             <span>Words you discovered and saved while reading. Click the speaker to hear pronunciation.</span>
+            <Link
+              to="/vocabulary"
+              className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+            >
+              <span>Open Dedicated Word Bank & 3D Flashcards →</span>
+            </Link>
           </div>
 
           {vocabulary && vocabulary.length > 0 ? (

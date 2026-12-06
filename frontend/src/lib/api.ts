@@ -3,13 +3,16 @@ import {
   CefrLevel,
   ReadingHighlight,
   ReadingStats,
+  SavedVocabularyUsage,
   User,
+  VocabularyUsageEntry,
   VocabularyWord,
   WeeklyImprovement,
   Writing,
   WritingEvaluation,
 } from '@/types';
 import { SEED_WRITINGS } from '@/data/seedWritings';
+import { matchVocabWordInText } from '@/lib/vocabMatcher';
 
 const API_BASE = '/api';
 
@@ -44,6 +47,34 @@ function getUserScopeKey(): string {
     }
   } catch {}
   return 'luna_records_guest';
+}
+
+function getVocabScopeKey(): string {
+  try {
+    const raw = localStorage.getItem('luna_auth_user');
+    if (raw) {
+      const u = JSON.parse(raw);
+      if (u?.id) return `luna_vocab_${u.id}`;
+    }
+  } catch {}
+  return 'luna_vocab_guest';
+}
+
+function readLocalVocab(): VocabularyWord[] {
+  try {
+    const scoped = localStorage.getItem(getVocabScopeKey());
+    if (scoped) return JSON.parse(scoped);
+    const legacy = localStorage.getItem('luna_saved_words');
+    return legacy ? JSON.parse(legacy) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalVocab(items: VocabularyWord[]) {
+  try {
+    localStorage.setItem(getVocabScopeKey(), JSON.stringify(items));
+  } catch {}
 }
 
 function saveWritingToLocalScope(w: Writing) {
@@ -463,11 +494,46 @@ export const api = {
       const res = await fetch(`${API_BASE}/vocabulary`, {
         headers: getAuthHeaders(),
       });
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const items: VocabularyWord[] = await res.json();
+        writeLocalVocab(items);
+        return items;
+      }
     } catch (err) {
       console.warn('API vocabulary fallback:', err);
     }
-    return JSON.parse(localStorage.getItem('luna_saved_words') || '[]');
+    return readLocalVocab();
+  },
+
+  async getVocabularyUsage(): Promise<{ usage: Record<string, VocabularyUsageEntry[]>; total_writings_checked: number }> {
+    try {
+      const res = await fetch(`${API_BASE}/vocabulary/usage`, {
+        headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) return await res.json();
+    } catch (err) {
+      console.warn('API vocabulary usage fallback:', err);
+    }
+
+    const vocab = readLocalVocab();
+    let writings: Writing[] = [];
+    try {
+      writings = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
+    } catch {}
+
+    const usage: Record<string, VocabularyUsageEntry[]> = {};
+    for (const v of vocab) {
+      const matches: VocabularyUsageEntry[] = [];
+      for (const w of writings) {
+        const matched = matchVocabWordInText(v.word, w.content);
+        if (matched) {
+          matches.push({ id: w.id, title: w.title, category: w.category, matched_form: matched });
+        }
+      }
+      usage[v.word.toLowerCase()] = matches;
+    }
+    return { usage, total_writings_checked: writings.length };
   },
 
   async addVocabulary(data: { word: string; definition?: string; example_sentence?: string; source_title?: string }): Promise<VocabularyWord> {
@@ -477,14 +543,24 @@ export const api = {
         headers: getAuthHeaders(),
         body: JSON.stringify(data),
       });
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const saved: VocabularyWord = await res.json();
+        const current = readLocalVocab().filter((w) => w.word.toLowerCase() !== saved.word.toLowerCase());
+        current.unshift(saved);
+        writeLocalVocab(current);
+        return saved;
+      }
     } catch (err) {
       console.warn('API addVocabulary fallback:', err);
     }
 
+    const existing = readLocalVocab();
+    const dup = existing.find((w) => w.word.toLowerCase() === data.word.trim().toLowerCase());
+    if (dup) return dup;
+
     const newWord: VocabularyWord = {
       id: Math.random().toString(36).substring(7),
-      word: data.word,
+      word: data.word.trim().toLowerCase(),
       definition: data.definition || 'Saved while reading',
       example_sentence: data.example_sentence || '',
       synonyms: [],
@@ -492,10 +568,29 @@ export const api = {
       mastery: 'learning',
       created_at: new Date().toISOString(),
     };
-    const stored = JSON.parse(localStorage.getItem('luna_saved_words') || '[]');
-    stored.unshift(newWord);
-    localStorage.setItem('luna_saved_words', JSON.stringify(stored));
+    existing.unshift(newWord);
+    writeLocalVocab(existing);
     return newWord;
+  },
+
+  async updateVocabularyMastery(id: string, mastery: 'learning' | 'mastered'): Promise<VocabularyWord | null> {
+    try {
+      const res = await fetch(`${API_BASE}/vocabulary/${id}/mastery`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ mastery }),
+      });
+      if (res.ok) {
+        const updated: VocabularyWord = await res.json();
+        writeLocalVocab(readLocalVocab().map((w) => (w.id === id ? updated : w)));
+        return updated;
+      }
+    } catch (err) {
+      console.warn('API updateVocabularyMastery fallback:', err);
+    }
+    const list = readLocalVocab().map((w) => (w.id === id ? { ...w, mastery } : w));
+    writeLocalVocab(list);
+    return list.find((w) => w.id === id) || null;
   },
 
   async deleteVocabulary(id: string): Promise<void> {
@@ -507,18 +602,24 @@ export const api = {
     } catch (err) {
       console.warn('API deleteVocabulary fallback:', err);
     }
-    const stored = JSON.parse(localStorage.getItem('luna_saved_words') || '[]');
-    const filtered = stored.filter((w: any) => w.id !== id);
-    localStorage.setItem('luna_saved_words', JSON.stringify(filtered));
+    writeLocalVocab(readLocalVocab().filter((w) => w.id !== id));
   },
 
   // AI Evaluation
   async evaluateWriting(data: { title: string; content: string; category: string }): Promise<WritingEvaluation> {
+    const localVocab = readLocalVocab();
     try {
       const res = await fetch(`${API_BASE}/evaluate/writing`, {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          client_saved_vocab: localVocab.map((v) => ({
+            word: v.word,
+            definition: v.definition,
+            source_title: v.source_title,
+          })),
+        }),
         signal: AbortSignal.timeout(45000),
       });
       if (res.ok) return await res.json();
@@ -528,6 +629,21 @@ export const api = {
 
     const singMap: Record<string, string> = { stories: 'story', articles: 'article', letters: 'letter', emails: 'email' };
     const singCat = singMap[data.category] || 'piece';
+
+    const used: SavedVocabularyUsage[] = [];
+    const suggested: SavedVocabularyUsage[] = [];
+    for (const v of localVocab) {
+      const matched = matchVocabWordInText(v.word, data.content);
+      const item: SavedVocabularyUsage = {
+        word: v.word,
+        matched_form: matched || undefined,
+        definition: v.definition,
+        source_title: v.source_title,
+        ai_comment: matched ? `Used "${matched}" cleanly from your reading vocabulary.` : undefined,
+      };
+      if (matched) used.push(item);
+      else if (suggested.length < 4) suggested.push(item);
+    }
 
     // Heuristic client fallback if offline
     const words = data.content.trim().split(/\s+/).length;
@@ -543,8 +659,22 @@ export const api = {
       lexical_diversity: '64%',
       avg_sentence_length: 12,
       strengths: ['Clear narrative foundation', 'Good thematic intent'],
+      drawbacks: [
+        words < 60
+          ? 'Short length limits fuller character, detail, or argument development.'
+          : 'Paragraph transitions could be sharpened with stronger connecting phrases.',
+        'Some descriptive verbs and adjectives rely on everyday wording rather than vivid precision.',
+      ],
       vocabulary_gems: ['thoughtful', 'perspective', 'expressive'],
       improvement_tips: ['Incorporate varied sentence lengths', 'Expand descriptive vocabulary'],
+      saved_vocabularies_used: used,
+      saved_vocabularies_suggested: suggested,
+      saved_vocabularies_total: localVocab.length,
+      saved_vocabularies_summary: used.length
+        ? `Great job reusing ${used.length} saved vocabulary word${used.length === 1 ? '' : 's'} from your reading vault: ${used.map((u) => `"${u.word}"`).join(', ')}.`
+        : localVocab.length
+        ? `You have ${localVocab.length} saved words in your Word Bank. Try weaving in words like ${suggested.slice(0, 2).map((s) => `"${s.word}"`).join(', ')} next!`
+        : 'Save unfamiliar words while reading other write-ups to see your vocabulary growth tracked here.',
     };
   },
 
@@ -574,6 +704,10 @@ export const api = {
         'Engaging opening that immediately grounds the reader in the scene.',
         'Sensory details that establish authentic atmosphere.',
         'Well-balanced pacing that leads to a meaningful conclusion.',
+      ],
+      drawbacks: [
+        'Transitions between key shifts move quickly and could use deeper reflection.',
+        'Relies on straightforward sentence rhythm with limited complex clause contrast.',
       ],
       learning_takeaways: [
         { technique: 'Sensory Immersion', explanation: 'Use visual and auditory cues early to draw the reader into your world.' },

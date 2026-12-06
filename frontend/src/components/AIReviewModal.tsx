@@ -1,5 +1,7 @@
 import React from 'react';
-import { Award, BookOpen, Check, ShieldCheck, Sparkles, Star, Target, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, BookOpen, Check, Sparkles, Star, Target, X } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ReadingHighlight, CefrLevel } from '@/types';
 import { api } from '@/lib/api';
 
@@ -18,6 +20,7 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
   isLoading,
   onWordSaved,
 }) => {
+  const queryClient = useQueryClient();
   const [savedWords, setSavedWords] = React.useState<Record<string, boolean>>({});
 
   if (!isOpen) return null;
@@ -30,6 +33,8 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
         source_title: data?.title,
       });
       setSavedWords((prev) => ({ ...prev, [word]: true }));
+      queryClient.invalidateQueries({ queryKey: ['my_vocabulary'] });
+      queryClient.invalidateQueries({ queryKey: ['vocabulary_usage'] });
       if (onWordSaved) onWordSaved(word);
     } catch (e) {
       console.error('Failed to save word:', e);
@@ -80,7 +85,7 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
               AI Deep Analysis & Learning Guide
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              What makes this piece work, its evaluated CEFR level, and techniques you can borrow
+              CEFR assessment, strengths, drawbacks, and techniques to apply in your writing
             </p>
           </div>
         </div>
@@ -89,18 +94,16 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
           <div className="my-14 flex flex-col items-center justify-center text-center space-y-3">
             <div className="h-12 w-12 animate-spin rounded-full border-4 border-primary border-t-transparent shadow-md" />
             <p className="font-serif text-lg font-bold text-foreground">
-              Evaluating CEFR Level & Writing Structure...
+              Evaluating CEFR Level, Strengths & Drawbacks...
             </p>
             <p className="text-xs text-muted-foreground max-w-sm">
-              Gemini AI is examining sentence complexity, vocabulary tiers, and narrative pacing.
+              Gemini AI is examining sentence complexity, pacing, drawbacks, and vocabulary gems.
             </p>
           </div>
         ) : data ? (
           <div className="space-y-6 animate-fade-in">
             
-            {/* ======================================================== */}
-            {/* CEFR LEVEL ASSESSMENT CARD (Prominently featured)        */}
-            {/* ======================================================== */}
+            {/* CEFR LEVEL ASSESSMENT CARD */}
             <div className="rounded-3xl border border-primary/40 bg-gradient-to-br from-primary/15 via-secondary/40 to-card p-5 sm:p-6 shadow-md">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -122,7 +125,6 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
                   </div>
                 </div>
 
-                {/* Visual CEFR Scale Pill */}
                 <div className="flex items-center gap-1 bg-background/60 p-1.5 rounded-xl border border-border/80 self-start sm:self-auto">
                   {cefrLevels.map((lvl) => {
                     const active = lvl === currentLevel;
@@ -142,7 +144,6 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
                 </div>
               </div>
 
-              {/* CEFR Explanation */}
               <p className="mt-4 pt-3 border-t border-border/50 text-xs text-foreground/90 leading-relaxed">
                 {data.cefr_explanation ||
                   `This writing aligns with CEFR Level ${currentLevel}, demonstrating appropriate syntactic control, cohesive devices, and engaging vocabulary.`}
@@ -160,21 +161,44 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
               </p>
             </div>
 
-            {/* Highlights */}
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Key Story Highlights
-              </h3>
-              <div className="mt-2.5 space-y-2">
-                {data.highlights.map((h, i) => (
-                  <div key={i} className="flex items-start gap-2.5 rounded-xl border border-border p-3 text-xs sm:text-sm">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary">
-                      {i + 1}
-                    </span>
-                    <span className="text-foreground">{h}</span>
-                  </div>
-                ))}
+            {/* Highlights & Drawbacks Side-by-Side or Stacked */}
+            <div className="grid grid-cols-1 gap-4">
+              {/* Highlights */}
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-500">
+                  Key Highlights (What Works Well)
+                </h3>
+                <div className="mt-2.5 space-y-2">
+                  {data.highlights.map((h, i) => (
+                    <div key={i} className="flex items-start gap-2.5 rounded-xl border border-border p-3 text-xs sm:text-sm">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-xs font-bold text-emerald-500">
+                        {i + 1}
+                      </span>
+                      <span className="text-foreground">{h}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
+
+              {/* Drawbacks & Weaknesses */}
+              {data.drawbacks && data.drawbacks.length > 0 && (
+                <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-2.5">
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-500">
+                    <AlertTriangle className="h-4 w-4" />
+                    Drawbacks & Limitations to Watch
+                  </h3>
+                  <div className="space-y-2">
+                    {data.drawbacks.map((d, i) => (
+                      <div key={i} className="flex items-start gap-2.5 rounded-xl border border-amber-500/20 bg-card/80 p-3 text-xs sm:text-sm">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-xs font-bold text-amber-500">
+                          !
+                        </span>
+                        <span className="text-foreground">{d}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Actionable Learning Takeaways */}
@@ -196,10 +220,19 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
             {/* Vocabulary Gems */}
             {data.key_vocabulary && data.key_vocabulary.length > 0 && (
               <div>
-                <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  <Star className="h-4 w-4 text-amber-500 fill-current" />
-                  Key Vocabulary in This Piece
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    <Star className="h-4 w-4 text-amber-500 fill-current" />
+                    Key Vocabulary in This Piece
+                  </h3>
+                  <Link
+                    to="/vocabulary"
+                    onClick={onClose}
+                    className="text-[11px] font-bold text-primary hover:underline"
+                  >
+                    Open Word Bank →
+                  </Link>
+                </div>
                 <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {data.key_vocabulary.map((vocab, i) => {
                     const isSaved = savedWords[vocab.word];
@@ -232,7 +265,14 @@ export const AIReviewModal: React.FC<AIReviewModalProps> = ({
           </div>
         ) : null}
 
-        <div className="mt-7 border-t border-border pt-4 text-right">
+        <div className="mt-7 border-t border-border pt-4 flex items-center justify-between gap-3">
+          <Link
+            to="/vocabulary"
+            onClick={onClose}
+            className="text-xs font-bold text-primary hover:underline"
+          >
+            View All Saved Vocabularies →
+          </Link>
           <button
             onClick={onClose}
             className="btn-tactile-3d rounded-xl px-5 py-2 text-xs font-bold text-primary-foreground"

@@ -15,6 +15,7 @@ import { ReaderPage } from '@/pages/ReaderPage';
 import { WritingStudioPage } from '@/pages/WritingStudioPage';
 import { AchievementsPage } from '@/pages/AchievementsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { VocabularyPage } from '@/pages/VocabularyPage';
 import { WriteUpRecordsPage } from '@/pages/WriteUpRecordsPage';
 import { WeeklyImprovementPage } from '@/pages/WeeklyImprovementPage';
 
@@ -49,6 +50,7 @@ export const App: React.FC = () => {
                   <Route path="/achievements" element={<AchievementsPage />} />
                   <Route path="/write-ups" element={<WriteUpRecordsPage />} />
                   <Route path="/weekly-growth" element={<WeeklyImprovementPage />} />
+                  <Route path="/vocabulary" element={<VocabularyPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
                 </Routes>
               </main>
