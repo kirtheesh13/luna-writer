@@ -19,6 +19,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Interactive3DCard } from '@/components/Interactive3DCard';
+import { ColdStartFeedback, FallbackNoticeBanner } from '@/components/ColdStartFeedback';
 import { CategoryType, TimelinePoint } from '@/types';
 
 const CEFR_LABELS = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -38,7 +39,7 @@ function getCategoryMeta(cat: CategoryType) {
 }
 
 export const WeeklyImprovementPage: React.FC = () => {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ['weekly_improvement'],
     queryFn: () => api.getWeeklyImprovement(),
   });
@@ -100,11 +101,26 @@ export const WeeklyImprovementPage: React.FC = () => {
         </div>
       </div>
 
+      {data?.source === 'fallback' && !isLoading && (
+        <FallbackNoticeBanner
+          reason={data.fallbackReason}
+          onRetry={() => refetch()}
+          context="locally cached weekly growth records"
+        />
+      )}
+
       {isLoading ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-36 rounded-3xl border border-border bg-card animate-pulse" />
-          ))}
+        <div className="space-y-4">
+          <ColdStartFeedback
+            isLoading={isLoading}
+            onRetry={() => refetch()}
+            resourceLabel="Weekly CEFR Growth"
+          />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-36 rounded-3xl border border-border bg-card animate-pulse" />
+            ))}
+          </div>
         </div>
       ) : data ? (
         <>

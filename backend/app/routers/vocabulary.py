@@ -193,6 +193,8 @@ async def update_vocabulary_mastery(
     new_mastery = "mastered" if req.mastery == "mastered" else "learning"
 
     if db_manager.is_connected_to_mongo:
+        if not re.fullmatch(r"[0-9a-fA-F]{24}", (id or "").strip()):
+            raise HTTPException(status_code=404, detail="Vocabulary word not found.")
         doc = await VocabularyWord.get(id)
         if not doc or doc.user_id != user_id:
             raise HTTPException(status_code=404, detail="Vocabulary word not found.")
@@ -212,6 +214,8 @@ async def update_vocabulary_mastery(
 async def delete_vocabulary(id: str, current_user: Optional[dict] = Depends(get_current_user_optional)):
     user_id = current_user["id"] if current_user else "anonymous_guest"
     if db_manager.is_connected_to_mongo:
+        if not re.fullmatch(r"[0-9a-fA-F]{24}", (id or "").strip()):
+            return {"success": True}
         doc = await VocabularyWord.get(id)
         if doc and doc.user_id == user_id:
             await doc.delete()

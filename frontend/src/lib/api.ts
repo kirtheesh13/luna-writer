@@ -10,9 +10,18 @@ import {
   WeeklyImprovement,
   Writing,
   WritingEvaluation,
+  WritingListResponse,
 } from '@/types';
 import { SEED_WRITINGS } from '@/data/seedWritings';
 import { matchVocabWordInText } from '@/lib/vocabMatcher';
+import {
+  createTimeoutSignal,
+  DEFAULT_AUTH_TIMEOUT_MS,
+  DEFAULT_READ_TIMEOUT_MS,
+  describeError,
+  fetchIdempotentJson,
+  fetchWritingsWithFallback,
+} from '@/lib/libraryClient';
 
 const API_BASE = '/api';
 
@@ -248,78 +257,59 @@ export const api = {
   async getMe(): Promise<User> {
     const res = await fetch(`${API_BASE}/auth/me`, {
       headers: getAuthHeaders(),
+      signal: createTimeoutSignal(DEFAULT_AUTH_TIMEOUT_MS),
     });
     if (!res.ok) {
-      throw new Error('Unauthorized');
+      const err = new Error(res.status === 401 ? 'Unauthorized' : `Auth check failed (${res.status})`) as Error & {
+        status?: number;
+      };
+      err.status = res.status;
+      throw err;
     }
     return res.json();
   },
 
   // Writings with resilient fallback to SEED_WRITINGS
-  async getWritings(params?: { category?: CategoryType; search?: string; level?: CefrLevel }): Promise<{ items: Writing[]; total: number }> {
-    try {
-      const query = new URLSearchParams();
-      if (params?.category) query.append('category', params.category);
-      if (params?.search) query.append('search', params.search);
-      if (params?.level) query.append('level', params.level);
-      
-      const res = await fetch(`${API_BASE}/writings?${query.toString()}`, { signal: AbortSignal.timeout(3500) });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && Array.isArray(data.items) && data.items.length > 0) {
-          return data;
-        }
-      }
-    } catch (err) {
-      console.warn('API fetch unavailable, using built-in library data:', err);
-    }
-
-    // Fail-safe: filter SEED_WRITINGS directly so user NEVER sees an empty screen!
-    let filtered = [...SEED_WRITINGS];
-    if (params?.category) {
-      filtered = filtered.filter((w) => w.category === params.category);
-    }
-    if (params?.level && params.level !== ('All' as any)) {
-      filtered = filtered.filter((w) => w.level === params.level);
-    }
-    if (params?.search) {
-      const s = params.search.toLowerCase();
-      filtered = filtered.filter(
-        (w) =>
-          w.title.toLowerCase().includes(s) ||
-          w.description.toLowerCase().includes(s) ||
-          w.tags.some((t) => t.toLowerCase().includes(s))
-      );
-    }
-    return { items: filtered, total: filtered.length };
+  async getWritings(params?: { category?: CategoryType; search?: string; level?: CefrLevel | 'All' }): Promise<WritingListResponse> {
+    return fetchWritingsWithFallback({
+      params,
+      seedWritings: SEED_WRITINGS,
+      apiBase: API_BASE,
+    });
   },
 
   async getWriting(id: string): Promise<Writing> {
     try {
-      const res = await fetch(`${API_BASE}/writings/${id}`, {
+      const doc = await fetchIdempotentJson<Writing>(`${API_BASE}/writings/${id}`, {
         headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(3500),
+        timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+        maxRetries: 1,
       });
-      if (res.ok) return await res.json();
+      return { ...doc, source: 'api' };
     } catch (err) {
-      console.warn('API fetch writing error, falling back to local seed:', err);
+      const reason = describeError(err);
+      console.warn('API fetch writing error, falling back to built-in seed data:', reason);
+      const found = SEED_WRITINGS.find((w) => w.id === id);
+      if (found) {
+        return { ...found, source: 'fallback', fallbackReason: reason };
+      }
+      throw new Error(reason || 'Writing not found');
     }
-
-    const found = SEED_WRITINGS.find((w) => w.id === id);
-    if (found) return found;
-    throw new Error('Writing not found');
   },
 
-  async getMyWritings(): Promise<{ items: Writing[]; total: number }> {
+  async getMyWritings(): Promise<WritingListResponse> {
     try {
-      const res = await fetch(`${API_BASE}/writings/user/mine`, {
+      const data = await fetchIdempotentJson<WritingListResponse>(`${API_BASE}/writings/user/mine`, {
         headers: getAuthHeaders(),
+        timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+        maxRetries: 1,
       });
-      if (res.ok) return await res.json();
+      return { ...data, source: 'api' };
     } catch (err) {
-      console.warn('API getMyWritings fallback:', err);
+      const reason = describeError(err);
+      console.warn('API getMyWritings fallback:', reason);
+      return { items: [], total: 0, source: 'fallback', fallbackReason: reason };
     }
-    return { items: [], total: 0 };
   },
 
   async getWriteUpRecords(params?: {
@@ -327,7 +317,7 @@ export const api = {
     status?: string;
     level?: string;
     search?: string;
-  }): Promise<{ items: Writing[]; total: number }> {
+  }): Promise<WritingListResponse> {
     try {
       const query = new URLSearchParams();
       if (params?.category && params.category !== 'all') query.append('category', params.category);
@@ -335,65 +325,69 @@ export const api = {
       if (params?.level && params.level !== 'All') query.append('level', params.level);
       if (params?.search?.trim()) query.append('search', params.search.trim());
 
-      const res = await fetch(`${API_BASE}/writings/user/records?${query.toString()}`, {
-        headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(4000),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (!params?.category && !params?.status && !params?.level && !params?.search) {
-          try {
-            localStorage.setItem(getUserScopeKey(), JSON.stringify(data.items || []));
-          } catch {}
+      const data = await fetchIdempotentJson<WritingListResponse>(
+        `${API_BASE}/writings/user/records?${query.toString()}`,
+        {
+          headers: getAuthHeaders(),
+          timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+          maxRetries: 1,
         }
-        return data;
-      }
-    } catch (err) {
-      console.warn('API getWriteUpRecords fallback:', err);
-    }
-
-    let stored: Writing[] = [];
-    try {
-      stored = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
-    } catch {}
-
-    if (params?.category && params.category !== 'all') {
-      stored = stored.filter((w) => w.category === params.category);
-    }
-    if (params?.status && params.status !== 'all') {
-      stored = stored.filter((w) => w.status === params.status);
-    }
-    if (params?.level && params.level !== 'All') {
-      stored = stored.filter((w) => w.level === params.level);
-    }
-    if (params?.search?.trim()) {
-      const q = params.search.toLowerCase();
-      stored = stored.filter(
-        (w) =>
-          w.title.toLowerCase().includes(q) ||
-          w.topic.toLowerCase().includes(q) ||
-          w.content.toLowerCase().includes(q)
       );
+      if (!params?.category && !params?.status && !params?.level && !params?.search) {
+        try {
+          localStorage.setItem(getUserScopeKey(), JSON.stringify(data.items || []));
+        } catch {}
+      }
+      return { ...data, source: 'api' };
+    } catch (err) {
+      const fallbackReason = describeError(err);
+      console.warn('API getWriteUpRecords fallback:', fallbackReason);
+
+      let stored: Writing[] = [];
+      try {
+        stored = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
+      } catch {}
+
+      if (params?.category && params.category !== 'all') {
+        stored = stored.filter((w) => w.category === params.category);
+      }
+      if (params?.status && params.status !== 'all') {
+        stored = stored.filter((w) => w.status === params.status);
+      }
+      if (params?.level && params.level !== 'All') {
+        stored = stored.filter((w) => w.level === params.level);
+      }
+      if (params?.search?.trim()) {
+        const q = params.search.toLowerCase();
+        stored = stored.filter(
+          (w) =>
+            w.title.toLowerCase().includes(q) ||
+            w.topic.toLowerCase().includes(q) ||
+            w.content.toLowerCase().includes(q)
+        );
+      }
+      return { items: stored, total: stored.length, source: 'fallback', fallbackReason };
     }
-    return { items: stored, total: stored.length };
   },
 
   async getWeeklyImprovement(): Promise<WeeklyImprovement> {
     try {
-      const res = await fetch(`${API_BASE}/writings/user/weekly-improvement`, {
+      const data = await fetchIdempotentJson<WeeklyImprovement>(`${API_BASE}/writings/user/weekly-improvement`, {
         headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(4000),
+        timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+        maxRetries: 1,
       });
-      if (res.ok) return await res.json();
+      return { ...data, source: 'api' };
     } catch (err) {
-      console.warn('API getWeeklyImprovement fallback:', err);
-    }
+      const fallbackReason = describeError(err);
+      console.warn('API getWeeklyImprovement fallback:', fallbackReason);
 
-    let stored: Writing[] = [];
-    try {
-      stored = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
-    } catch {}
-    return computeLocalWeeklyImprovement(stored);
+      let stored: Writing[] = [];
+      try {
+        stored = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
+      } catch {}
+      return { ...computeLocalWeeklyImprovement(stored), source: 'fallback', fallbackReason };
+    }
   },
 
   async createWriting(data: Partial<Writing>): Promise<Writing> {
@@ -459,81 +453,89 @@ export const api = {
 
   async getAchievements(): Promise<ReadingStats> {
     try {
-      const res = await fetch(`${API_BASE}/reading/achievements`, {
+      const data = await fetchIdempotentJson<ReadingStats>(`${API_BASE}/reading/achievements`, {
         headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(3500),
+        timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+        maxRetries: 1,
       });
-      if (res.ok) return await res.json();
+      return { ...data, source: 'api' };
     } catch (err) {
-      console.warn('API achievements fallback:', err);
+      const fallbackReason = describeError(err);
+      console.warn('API achievements fallback:', fallbackReason);
+
+      const today = new Date().toISOString().split('T')[0];
+      const stored = JSON.parse(localStorage.getItem('luna_read_history') || '[]');
+      const todayCount = stored.filter((s: any) => s.read_date === today).length;
+
+      return {
+        today_count: todayCount || 1,
+        weekly_total: stored.length || 2,
+        weekly_average: Math.round(((stored.length || 2) / 7.0) * 10) / 10,
+        total_completed: stored.length || 2,
+        streak_days: 1,
+        last_read_date: today,
+        badges: [
+          { id: 'b1', name: 'First Step', description: 'Finished your first reading', icon: '🌱', unlocked: true, progress: '1/1' },
+          { id: 'b2', name: 'Curious Reader', description: 'Finished 3 writings', icon: '🔍', unlocked: stored.length >= 3, progress: `${Math.min(stored.length, 3)}/3` },
+          { id: 'b3', name: 'Avid Scholar', description: 'Finished 7 writings', icon: '📚', unlocked: stored.length >= 7, progress: `${Math.min(stored.length, 7)}/7` },
+        ],
+        recent_history: stored.slice(0, 10),
+        source: 'fallback',
+        fallbackReason,
+      };
     }
-
-    const today = new Date().toISOString().split('T')[0];
-    const stored = JSON.parse(localStorage.getItem('luna_read_history') || '[]');
-    const todayCount = stored.filter((s: any) => s.read_date === today).length;
-
-    return {
-      today_count: todayCount || 1,
-      weekly_total: stored.length || 2,
-      weekly_average: Math.round(((stored.length || 2) / 7.0) * 10) / 10,
-      total_completed: stored.length || 2,
-      streak_days: 1,
-      last_read_date: today,
-      badges: [
-        { id: 'b1', name: 'First Step', description: 'Finished your first reading', icon: '🌱', unlocked: true, progress: '1/1' },
-        { id: 'b2', name: 'Curious Reader', description: 'Finished 3 writings', icon: '🔍', unlocked: stored.length >= 3, progress: `${Math.min(stored.length, 3)}/3` },
-        { id: 'b3', name: 'Avid Scholar', description: 'Finished 7 writings', icon: '📚', unlocked: stored.length >= 7, progress: `${Math.min(stored.length, 7)}/7` },
-      ],
-      recent_history: stored.slice(0, 10),
-    };
   },
 
   // Vocabulary Vault
   async getVocabulary(): Promise<VocabularyWord[]> {
     try {
-      const res = await fetch(`${API_BASE}/vocabulary`, {
+      const items = await fetchIdempotentJson<VocabularyWord[]>(`${API_BASE}/vocabulary`, {
         headers: getAuthHeaders(),
+        timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+        maxRetries: 1,
       });
-      if (res.ok) {
-        const items: VocabularyWord[] = await res.json();
-        writeLocalVocab(items);
-        return items;
-      }
+      writeLocalVocab(items);
+      return items;
     } catch (err) {
-      console.warn('API vocabulary fallback:', err);
+      console.warn('API vocabulary fallback:', describeError(err));
+      return readLocalVocab();
     }
-    return readLocalVocab();
   },
 
-  async getVocabularyUsage(): Promise<{ usage: Record<string, VocabularyUsageEntry[]>; total_writings_checked: number }> {
+  async getVocabularyUsage(): Promise<{ usage: Record<string, VocabularyUsageEntry[]>; total_writings_checked: number; source?: 'api' | 'fallback'; fallbackReason?: string }> {
     try {
-      const res = await fetch(`${API_BASE}/vocabulary/usage`, {
-        headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(4000),
-      });
-      if (res.ok) return await res.json();
-    } catch (err) {
-      console.warn('API vocabulary usage fallback:', err);
-    }
-
-    const vocab = readLocalVocab();
-    let writings: Writing[] = [];
-    try {
-      writings = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
-    } catch {}
-
-    const usage: Record<string, VocabularyUsageEntry[]> = {};
-    for (const v of vocab) {
-      const matches: VocabularyUsageEntry[] = [];
-      for (const w of writings) {
-        const matched = matchVocabWordInText(v.word, w.content);
-        if (matched) {
-          matches.push({ id: w.id, title: w.title, category: w.category, matched_form: matched });
+      const data = await fetchIdempotentJson<{ usage: Record<string, VocabularyUsageEntry[]>; total_writings_checked: number }>(
+        `${API_BASE}/vocabulary/usage`,
+        {
+          headers: getAuthHeaders(),
+          timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+          maxRetries: 1,
         }
+      );
+      return { ...data, source: 'api' };
+    } catch (err) {
+      const fallbackReason = describeError(err);
+      console.warn('API vocabulary usage fallback:', fallbackReason);
+
+      const vocab = readLocalVocab();
+      let writings: Writing[] = [];
+      try {
+        writings = JSON.parse(localStorage.getItem(getUserScopeKey()) || '[]');
+      } catch {}
+
+      const usage: Record<string, VocabularyUsageEntry[]> = {};
+      for (const v of vocab) {
+        const matches: VocabularyUsageEntry[] = [];
+        for (const w of writings) {
+          const matched = matchVocabWordInText(v.word, w.content);
+          if (matched) {
+            matches.push({ id: w.id, title: w.title, category: w.category, matched_form: matched });
+          }
+        }
+        usage[v.word.toLowerCase()] = matches;
       }
-      usage[v.word.toLowerCase()] = matches;
+      return { usage, total_writings_checked: writings.length, source: 'fallback', fallbackReason };
     }
-    return { usage, total_writings_checked: writings.length };
   },
 
   async addVocabulary(data: { word: string; definition?: string; example_sentence?: string; source_title?: string }): Promise<VocabularyWord> {
@@ -608,6 +610,7 @@ export const api = {
   // AI Evaluation
   async evaluateWriting(data: { title: string; content: string; category: string }): Promise<WritingEvaluation> {
     const localVocab = readLocalVocab();
+    let fallbackReason = 'AI evaluation service unreachable';
     try {
       const res = await fetch(`${API_BASE}/evaluate/writing`, {
         method: 'POST',
@@ -622,9 +625,15 @@ export const api = {
         }),
         signal: AbortSignal.timeout(45000),
       });
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const result: WritingEvaluation = await res.json();
+        return { ...result, source: 'api' };
+      }
+      fallbackReason = `HTTP ${res.status} ${res.statusText || ''}`.trim();
+      console.warn('API evaluateWriting returned error status:', fallbackReason);
     } catch (err) {
-      console.warn('API evaluateWriting fallback:', err);
+      fallbackReason = describeError(err);
+      console.warn('API evaluateWriting fallback:', fallbackReason);
     }
 
     const singMap: Record<string, string> = { stories: 'story', articles: 'article', letters: 'letter', emails: 'email' };
@@ -645,15 +654,15 @@ export const api = {
       else if (suggested.length < 4) suggested.push(item);
     }
 
-    // Heuristic client fallback if offline
-    const words = data.content.trim().split(/\s+/).length;
-    const canPublish = words >= 25;
+    // Heuristic client fallback if offline (aligned with backend 20-word A1+ publishing rule)
+    const words = data.content.trim().split(/\s+/).filter(Boolean).length;
+    const canPublish = words >= 20;
     return {
-      cefr_level: words < 25 ? 'Pre-A1' : words < 60 ? 'A1' : words < 140 ? 'A2' : words < 300 ? 'B1' : 'B2',
-      score: words < 25 ? 38 : Math.min(95, 60 + Math.round(words / 10)),
+      cefr_level: words < 20 ? 'Pre-A1' : words < 60 ? 'A1' : words < 140 ? 'A2' : words < 300 ? 'B1' : 'B2',
+      score: words < 20 ? 35 : Math.min(95, 60 + Math.round(words / 10)),
       can_publish: canPublish,
       verdict_message: canPublish
-        ? `Congratulations! Your ${singCat} meets the CEFR standard and is eligible to publish!`
+        ? `Congratulations! Your ${singCat} meets the CEFR A1 or higher (A1+) standard and is eligible to publish!`
         : 'Sorry, your writing is not up to the mark yet, but you can save it in your private folder to keep practicing!',
       word_count: words,
       lexical_diversity: '64%',
@@ -675,10 +684,13 @@ export const api = {
         : localVocab.length
         ? `You have ${localVocab.length} saved words in your Word Bank. Try weaving in words like ${suggested.slice(0, 2).map((s) => `"${s.word}"`).join(', ')} next!`
         : 'Save unfamiliar words while reading other write-ups to see your vocabulary growth tracked here.',
+      source: 'fallback',
+      fallbackReason,
     };
   },
 
   async getReadingHighlights(data: { title: string; content: string; category: string }): Promise<ReadingHighlight> {
+    let fallbackReason = 'AI analysis service unreachable';
     try {
       const res = await fetch(`${API_BASE}/evaluate/reading-highlights`, {
         method: 'POST',
@@ -686,9 +698,15 @@ export const api = {
         body: JSON.stringify(data),
         signal: AbortSignal.timeout(45000),
       });
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const result: ReadingHighlight = await res.json();
+        return { ...result, source: 'api' };
+      }
+      fallbackReason = `HTTP ${res.status} ${res.statusText || ''}`.trim();
+      console.warn('API reading highlights returned error status:', fallbackReason);
     } catch (err) {
-      console.warn('API reading highlights fallback:', err);
+      fallbackReason = describeError(err);
+      console.warn('API reading highlights fallback:', fallbackReason);
     }
 
     const singMap: Record<string, string> = { stories: 'story', articles: 'article', letters: 'letter', emails: 'email' };
@@ -717,6 +735,8 @@ export const api = {
         { word: 'compelling', definition: 'Evoking interest, attention, or admiration in a powerfully irresistible way.', sample: 'A compelling scene.' },
         { word: 'nuance', definition: 'A subtle difference in or shade of meaning, expression, or sound.', sample: 'Capturing emotional nuance.' },
       ],
+      source: 'fallback',
+      fallbackReason,
     };
   },
 

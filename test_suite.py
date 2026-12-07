@@ -373,6 +373,31 @@ def run_tests():
         assert client.delete(f"/api/vocabulary/{v2['id']}", headers=auth_headers).status_code == 200
         print("  Test 12 vocabularies and draft cleaned up successfully.")
 
+        # 13. Library Search, CEFR Filter, Empty Matches & Reset Verification
+        print("\n--- Test 13: Library Search, Empty Filter State & Reset ---")
+        full_articles = client.get("/api/writings?category=articles").json()
+        assert full_articles["total"] >= 8
+        sample_title = full_articles["items"][0]["title"]
+        search_keyword = sample_title.split()[0]
+
+        matched_res = client.get(f"/api/writings?category=articles&search={search_keyword}")
+        assert matched_res.status_code == 200
+        matched_json = matched_res.json()
+        assert matched_json["total"] >= 1 and any(item["title"] == sample_title for item in matched_json["items"])
+
+        empty_res = client.get("/api/writings?category=articles&search=__no_such_library_match_999__")
+        assert empty_res.status_code == 200
+        empty_json = empty_res.json()
+        assert empty_json["total"] == 0 and empty_json["items"] == [], f"Expected empty result set, got: {empty_json}"
+
+        reset_res = client.get("/api/writings?category=articles").json()
+        assert reset_res["total"] == full_articles["total"]
+        missing_res = client.get("/api/writings/story-001")
+        assert missing_res.status_code == 404, f"Expected clean 404 for non-ObjectId seed ID, got {missing_res.status_code}"
+        print(
+            f"  Library search/filter verified: match={matched_json['total']}, empty={empty_json['total']}, reset={reset_res['total']}, non-ObjectId status=404"
+        )
+
     print("\n" + "=" * 60)
     print("ALL TESTS PASSED WITH 100% SUCCESS!")
     print("=" * 60)

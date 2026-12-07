@@ -26,12 +26,18 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Interactive3DCard } from '@/components/Interactive3DCard';
 import { LunaHero3DArt } from '@/components/LunaHero3DArt';
+import { ColdStartFeedback, FallbackNoticeBanner } from '@/components/ColdStartFeedback';
 
 export const HomePage: React.FC = () => {
   const { user, openAuthModal } = useAuth();
   const { setIsCustomizerOpen } = useTheme();
 
-  const { data: featuredData, isLoading } = useQuery({
+  const {
+    data: featuredData,
+    isLoading,
+    error: featuredError,
+    refetch: refetchFeatured,
+  } = useQuery({
     queryKey: ['featured_writings'],
     queryFn: () => api.getWritings(),
     retry: 2,
@@ -392,10 +398,10 @@ export const HomePage: React.FC = () => {
                   03
                 </div>
                 <h3 className="mt-5 font-serif text-lg font-bold text-foreground translate-z-sm">
-                  The A1+ Publishing Milestone
+                  CEFR A1+ Publishing Milestone
                 </h3>
                 <p className="mt-2 text-xs text-muted-foreground leading-relaxed translate-z-xs">
-                  Gemini AI reviews your draft. If it reaches the A1 CEFR standard, public publishing unlocks! If not, a polite alert lets you save privately to keep practicing.
+                  Gemini AI reviews your draft. Any coherent piece of 20+ words reaching CEFR A1 or higher (score 50+) unlocks public publishing! Pre-A1 drafts stay private so you can keep practicing.
                 </p>
               </div>
               <div className="mt-6 pt-3 border-t border-border/50 text-[11px] font-semibold text-primary translate-z-xs">
@@ -429,49 +435,88 @@ export const HomePage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {featuredData?.items?.slice(0, 6).map((writing) => (
-            <Interactive3DCard
-              key={writing.id}
-              maxTilt={8}
-              glareOpacity={0.16}
-              scaleOnHover={1.02}
-              className="rounded-3xl h-full"
+        {featuredData?.source === 'fallback' && !isLoading && (
+          <FallbackNoticeBanner
+            reason={featuredData.fallbackReason}
+            onRetry={() => refetchFeatured()}
+            context="built-in featured samples"
+          />
+        )}
+
+        {isLoading ? (
+          <div className="space-y-4">
+            <ColdStartFeedback
+              isLoading={isLoading}
+              onRetry={() => refetchFeatured()}
+              resourceLabel="Featured Community Pieces"
+            />
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="h-52 rounded-3xl border border-border bg-card p-6 shadow-md animate-pulse"
+                />
+              ))}
+            </div>
+          </div>
+        ) : featuredError ? (
+          <div className="rounded-3xl border border-destructive/30 bg-destructive/10 p-6 text-center space-y-2.5">
+            <p className="text-xs sm:text-sm font-semibold text-foreground">
+              Unable to load featured pieces while connecting to the server.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetchFeatured()}
+              className="btn-tactile-secondary rounded-xl px-4 py-2 text-xs font-bold text-foreground"
             >
-              <Link
-                to={`/reader/${writing.id}`}
-                className="group flex flex-col justify-between h-full rounded-3xl border border-border/80 bg-card p-6 shadow-md transition-colors hover:border-primary/50 preserve-3d"
+              Retry Connection
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {featuredData?.items?.slice(0, 6).map((writing) => (
+              <Interactive3DCard
+                key={writing.id}
+                maxTilt={8}
+                glareOpacity={0.16}
+                scaleOnHover={1.02}
+                className="rounded-3xl h-full"
               >
-                <div className="preserve-3d">
-                  <div className="flex items-center justify-between translate-z-sm">
-                    <span className="rounded-lg border border-border/80 bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-primary">
-                      {writing.category}
-                    </span>
-                    <span className="rounded-lg bg-primary/10 text-primary px-2.5 py-1 text-[10px] font-bold">
-                      CEFR Level {writing.level}
-                    </span>
+                <Link
+                  to={`/reader/${writing.id}`}
+                  className="group flex flex-col justify-between h-full rounded-3xl border border-border/80 bg-card p-6 shadow-md transition-colors hover:border-primary/50 preserve-3d"
+                >
+                  <div className="preserve-3d">
+                    <div className="flex items-center justify-between translate-z-sm">
+                      <span className="rounded-lg border border-border/80 bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-primary">
+                        {writing.category}
+                      </span>
+                      <span className="rounded-lg bg-primary/10 text-primary px-2.5 py-1 text-[10px] font-bold">
+                        CEFR Level {writing.level}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-4 font-serif text-lg font-bold text-foreground group-hover:text-primary transition-colors translate-z-sm">
+                      {writing.title}
+                    </h3>
+                    
+                    <p className="mt-2 text-xs text-muted-foreground line-clamp-3 leading-relaxed translate-z-xs">
+                      {writing.description}
+                    </p>
                   </div>
 
-                  <h3 className="mt-4 font-serif text-lg font-bold text-foreground group-hover:text-primary transition-colors translate-z-sm">
-                    {writing.title}
-                  </h3>
-                  
-                  <p className="mt-2 text-xs text-muted-foreground line-clamp-3 leading-relaxed translate-z-xs">
-                    {writing.description}
-                  </p>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground translate-z-xs">
-                  <span className="font-medium text-foreground">{writing.author_name}</span>
-                  <span className="flex items-center gap-1 font-semibold text-primary">
-                    <Clock className="h-3.5 w-3.5" />
-                    {writing.reading_time_minutes} min read
-                  </span>
-                </div>
-              </Link>
-            </Interactive3DCard>
-          ))}
-        </div>
+                  <div className="mt-6 pt-4 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground translate-z-xs">
+                    <span className="font-medium text-foreground">{writing.author_name}</span>
+                    <span className="flex items-center gap-1 font-semibold text-primary">
+                      <Clock className="h-3.5 w-3.5" />
+                      {writing.reading_time_minutes} min read
+                    </span>
+                  </div>
+                </Link>
+              </Interactive3DCard>
+            ))}
+          </div>
+        )}
       </section>
 
     </div>

@@ -32,6 +32,8 @@ export interface Writing {
   created_at: string;
   updated_at: string;
   ai_evaluation?: WritingEvaluation | null;
+  source?: DataSource;
+  fallbackReason?: string;
 }
 
 export interface SavedVocabularyUsage {
@@ -58,6 +60,8 @@ export interface WritingEvaluation {
   saved_vocabularies_suggested?: SavedVocabularyUsage[];
   saved_vocabularies_total?: number;
   saved_vocabularies_summary?: string;
+  source?: DataSource;
+  fallbackReason?: string;
 }
 
 export interface ReadingHighlight {
@@ -77,6 +81,8 @@ export interface ReadingHighlight {
     definition: string;
     sample: string;
   }[];
+  source?: DataSource;
+  fallbackReason?: string;
 }
 
 export interface VocabularyUsageEntry {
@@ -111,6 +117,8 @@ export interface ReadingStats {
     read_date: string;
     completed_at: string;
   }[];
+  source?: DataSource;
+  fallbackReason?: string;
 }
 
 export interface VocabularyWord {
@@ -124,10 +132,14 @@ export interface VocabularyWord {
   created_at: string;
 }
 
+export type DataSource = 'api' | 'fallback';
+
 export interface WritingListResponse {
   items: Writing[];
   total: number;
   category?: string | null;
+  source?: DataSource;
+  fallbackReason?: string;
 }
 
 export interface WeeklyMetric {
@@ -185,6 +197,8 @@ export interface WeeklyImprovement {
   timeline: TimelinePoint[];
   category_breakdown: CategoryProgress[];
   next_step_tips: string[];
+  source?: DataSource;
+  fallbackReason?: string;
 }
 
 export type ThemeType = 'midnight' | 'cyberpunk' | 'oxford' | 'emerald' | 'sunset' | 'minimal' | 'solar';

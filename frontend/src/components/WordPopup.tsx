@@ -1,15 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, Check, Volume2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { formatWordAnnouncement } from '@/lib/readerAccessibility';
 
 interface WordPopupProps {
   word: string;
-  position: { top: number; left: number } | null;
-  onClose: () => void;
+  position: { top: number; bottom?: number; left: number } | null;
+  onClose: (restoreFocus?: boolean) => void;
   sourceTitle?: string;
   onWordAdded?: (word: string) => void;
+  onAnnounce?: (message: string) => void;
 }
 
 export const WordPopup: React.FC<WordPopupProps> = ({
@@ -18,23 +20,39 @@ export const WordPopup: React.FC<WordPopupProps> = ({
   onClose,
   sourceTitle,
   onWordAdded,
+  onAnnounce,
 }) => {
   const queryClient = useQueryClient();
-  const [isSaved, setIsSaved] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [savedWordKey, setSavedWordKey] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [feedbackNote, setFeedbackNote] = useState<{ word: string; text: string } | null>(null);
+
+  const isSaved = savedWordKey === word;
+  const activeFeedback = feedbackNote?.word === word ? feedbackNote.text : null;
 
   useEffect(() => {
-    setIsSaved(false);
-  }, [word]);
+    if (position && word) {
+      dialogRef.current?.focus({ preventScroll: true });
+    }
+  }, [position, word]);
 
   if (!position || !word) return null;
 
   const handleSpeak = () => {
-    if ('speechSynthesis' in window) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(word);
       utterance.lang = 'en-GB';
       window.speechSynthesis.speak(utterance);
+      const msg = formatWordAnnouncement('speak', word);
+      setFeedbackNote({ word, text: 'Pronouncing' });
+      onAnnounce?.(msg);
+      return;
     }
+    const msg = formatWordAnnouncement('speak-unsupported', word);
+    setFeedbackNote({ word, text: 'Audio unavailable' });
+    onAnnounce?.(msg);
   };
 
   const handleSave = async () => {
@@ -45,30 +63,56 @@ export const WordPopup: React.FC<WordPopupProps> = ({
         definition: 'Saved directly while reading ' + (sourceTitle ? `"${sourceTitle}"` : ''),
         source_title: sourceTitle,
       });
-      setIsSaved(true);
+      setSavedWordKey(word);
       queryClient.invalidateQueries({ queryKey: ['my_vocabulary'] });
       queryClient.invalidateQueries({ queryKey: ['vocabulary_usage'] });
+      setFeedbackNote({ word, text: 'Saved to Word Bank' });
+      onAnnounce?.(formatWordAnnouncement('saved', word, sourceTitle));
       if (onWordAdded) onWordAdded(word);
     } catch (e) {
       console.error(e);
+      setFeedbackNote({ word, text: 'Save failed' });
+      onAnnounce?.(formatWordAnnouncement('save-error', word));
     } finally {
       setIsSaving(false);
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onAnnounce?.(formatWordAnnouncement('close', word));
+      onClose(true);
+    }
+  };
+
+  const placeBelow = position.top < 130;
+  const computedTop = placeBelow
+    ? Math.min(window.innerHeight - 64, (position.bottom ?? position.top + 26) + 10)
+    : Math.max(76, position.top - 56);
+
   return (
     <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="false"
+      aria-label={`Word options for ${word}`}
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
       style={{
-        top: `${Math.max(10, position.top - 60)}px`,
-        left: `${Math.max(10, Math.min(window.innerWidth - 280, position.left - 80))}px`,
+        top: `${computedTop}px`,
+        left: `${Math.max(12, Math.min(window.innerWidth - 290, position.left - 40))}px`,
       }}
-      className="fixed z-50 flex items-center gap-2 rounded-xl border border-border bg-card/95 p-2 shadow-xl backdrop-blur-md animate-fade-in"
+      className="fixed z-50 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 p-2 shadow-xl backdrop-blur-md animate-fade-in focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
     >
       <div className="flex items-center gap-1.5 pl-2 pr-1">
         <span className="font-serif font-bold text-sm text-foreground">{word}</span>
         <button
+          type="button"
           onClick={handleSpeak}
-          className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+          aria-label={`Listen to pronunciation of ${word}`}
+          className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
           title="Listen to pronunciation"
         >
           <Volume2 className="h-3.5 w-3.5" />
@@ -78,31 +122,44 @@ export const WordPopup: React.FC<WordPopupProps> = ({
       <div className="h-4 w-px bg-border" />
 
       <button
+        type="button"
         onClick={handleSave}
         disabled={isSaved || isSaving}
-        className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all ${
+        aria-label={isSaved ? `${word} saved to Word Bank` : `Save ${word} to Word Bank`}
+        className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-primary ${
           isSaved
             ? 'bg-emerald-500/15 text-emerald-500'
             : 'bg-primary text-primary-foreground hover:bg-primary-hover shadow-xs'
         }`}
       >
         {isSaved ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
-        <span>{isSaved ? 'Saved' : 'Save Word'}</span>
+        <span>{isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save Word'}</span>
       </button>
 
       {isSaved && (
         <Link
           to="/vocabulary"
-          onClick={onClose}
-          className="rounded-lg px-2 py-1 text-[11px] font-bold text-primary hover:underline"
+          onClick={() => onClose(false)}
+          className="rounded-lg px-2 py-1 text-[11px] font-bold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
         >
           Bank →
         </Link>
       )}
 
+      {activeFeedback && (
+        <span className="text-[11px] font-medium text-primary px-1">
+          {activeFeedback}
+        </span>
+      )}
+
       <button
-        onClick={onClose}
-        className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+        type="button"
+        onClick={() => {
+          onAnnounce?.(formatWordAnnouncement('close', word));
+          onClose(true);
+        }}
+        aria-label="Close word helper"
+        className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
       >
         <X className="h-3.5 w-3.5" />
       </button>

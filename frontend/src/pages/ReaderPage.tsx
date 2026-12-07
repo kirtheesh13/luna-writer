@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,11 +6,8 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  ExternalLink,
-  Feather,
-  Heart,
   Palette,
-  Share2,
+  RefreshCw,
   Sparkles,
   Trophy,
   Volume2,
@@ -19,20 +16,30 @@ import {
 import confetti from 'canvas-confetti';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { WordPopup } from '@/components/WordPopup';
 import { AIReviewModal } from '@/components/AIReviewModal';
+import { ColdStartFeedback, FallbackNoticeBanner } from '@/components/ColdStartFeedback';
+import {
+  formatWordAnnouncement,
+  getNextInteractiveWordKey,
+  ReaderWordToken,
+  tokenizeParagraphsForReader,
+} from '@/lib/readerAccessibility';
 import { ReadingHighlight } from '@/types';
 
 export const ReaderPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const { theme, font, fontSize, readingWidth, setIsCustomizerOpen } = useTheme();
+  const { fontSize, readingWidth, setIsCustomizerOpen } = useTheme();
 
   const [popupWord, setPopupWord] = useState<string | null>(null);
-  const [popupPos, setPopupPos] = useState<{ top: number; left: number } | null>(null);
+  const [popupPos, setPopupPos] = useState<{ top: number; bottom?: number; left: number } | null>(null);
+  const [focusedWordKey, setFocusedWordKey] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState('');
+  const lastOpenedWordKeyRef = useRef<string | null>(null);
+  const wordRefs = useRef<Record<string, HTMLSpanElement | null>>({});
+
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
@@ -59,12 +66,22 @@ export const ReaderPage: React.FC = () => {
   }, []);
 
   // Fetch writing
-  const { data: writing, isLoading, error } = useQuery({
+  const { data: writing, isLoading, error, refetch } = useQuery({
     queryKey: ['writing', id],
     queryFn: () => (id ? api.getWriting(id) : Promise.reject('No ID')),
     enabled: !!id,
-    retry: 2,
+    retry: (failureCount, err: any) => !String(err?.message || '').includes('404') && failureCount < 1,
   });
+
+  const tokenized = useMemo(
+    () => tokenizeParagraphsForReader(writing?.content || ''),
+    [writing?.content]
+  );
+
+  const effectiveActiveWordKey =
+    focusedWordKey && tokenized.interactiveKeys.includes(focusedWordKey)
+      ? focusedWordKey
+      : (tokenized.interactiveKeys[0] ?? null);
 
   // Speech synthesis cleanup
   useEffect(() => {
@@ -93,17 +110,49 @@ export const ReaderPage: React.FC = () => {
     }
   };
 
-  const handleWordClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
-    if (target && target.tagName === 'SPAN') {
-      const word = target.innerText.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'’]/g, '').trim();
-      if (word && word.length > 1) {
-        const rect = target.getBoundingClientRect();
-        setPopupWord(word);
-        setPopupPos({
-          top: rect.bottom + window.scrollY + 6,
-          left: rect.left + window.scrollX,
-        });
+  const openWordHelper = (word: string, target: HTMLElement, key: string) => {
+    const rect = target.getBoundingClientRect();
+    lastOpenedWordKeyRef.current = key;
+    setFocusedWordKey(key);
+    setPopupWord(word);
+    setPopupPos({
+      top: rect.top,
+      bottom: rect.bottom,
+      left: rect.left,
+    });
+    setLiveStatus(formatWordAnnouncement('open', word));
+  };
+
+  const handleClosePopup = (restoreFocus = false) => {
+    const returnKey = lastOpenedWordKeyRef.current;
+    setPopupPos(null);
+    setPopupWord(null);
+    if (restoreFocus && returnKey) {
+      window.requestAnimationFrame(() => {
+        wordRefs.current[returnKey]?.focus();
+      });
+    }
+  };
+
+  const handleWordKeyDown = (e: React.KeyboardEvent<HTMLSpanElement>, token: ReaderWordToken) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openWordHelper(token.cleanWord, e.currentTarget, token.key);
+      return;
+    }
+
+    let direction: 'next' | 'prev' | 'first' | 'last' | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') direction = 'next';
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') direction = 'prev';
+    else if (e.key === 'Home') direction = 'first';
+    else if (e.key === 'End') direction = 'last';
+
+    if (direction) {
+      e.preventDefault();
+      const nextKey = getNextInteractiveWordKey(tokenized.interactiveKeys, token.key, direction);
+      if (nextKey) {
+        setFocusedWordKey(nextKey);
+        wordRefs.current[nextKey]?.focus();
       }
     }
   };
@@ -185,13 +234,20 @@ export const ReaderPage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6 py-12 animate-pulse">
-        <div className="h-8 w-40 rounded-xl bg-secondary" />
-        <div className="h-14 w-full rounded-2xl bg-secondary" />
-        <div className="space-y-3 pt-6">
-          <div className="h-4 w-full rounded bg-secondary" />
-          <div className="h-4 w-5/6 rounded bg-secondary" />
-          <div className="h-4 w-4/6 rounded bg-secondary" />
+      <div className="mx-auto max-w-3xl space-y-6 py-12">
+        <ColdStartFeedback
+          isLoading={isLoading}
+          onRetry={() => refetch()}
+          resourceLabel="this reading piece"
+        />
+        <div className="space-y-6 animate-pulse">
+          <div className="h-8 w-40 rounded-xl bg-secondary" />
+          <div className="h-14 w-full rounded-2xl bg-secondary" />
+          <div className="space-y-3 pt-6">
+            <div className="h-4 w-full rounded bg-secondary" />
+            <div className="h-4 w-5/6 rounded bg-secondary" />
+            <div className="h-4 w-4/6 rounded bg-secondary" />
+          </div>
         </div>
       </div>
     );
@@ -207,13 +263,24 @@ export const ReaderPage: React.FC = () => {
         <p className="mt-2 text-xs text-muted-foreground">
           The requested piece could not be loaded or may have been removed.
         </p>
-        <button
-          onClick={() => navigate(-1)}
-          className="btn-tactile-3d mt-6 inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold text-primary-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Go Back</span>
-        </button>
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="btn-tactile-secondary inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold text-foreground"
+          >
+            <RefreshCw className="h-4 w-4" />
+            <span>Retry</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="btn-tactile-3d inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold text-primary-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Go Back</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -277,6 +344,16 @@ export const ReaderPage: React.FC = () => {
       </div>
 
       {/* Main 3D Editorial Book Canvas */}
+      {writing.source === 'fallback' && (
+        <div className="mx-auto max-w-5xl px-4 mb-6">
+          <FallbackNoticeBanner
+            reason={writing.fallbackReason}
+            onRetry={() => refetch()}
+            context="built-in sample piece"
+          />
+        </div>
+      )}
+
       <article className={`mx-auto ${widthClass} px-6 sm:px-12 py-10 rounded-4xl book-3d-canvas border border-border/80 transition-all duration-300 shadow-2xl`}>
         
         {/* Article Header */}
@@ -318,21 +395,42 @@ export const ReaderPage: React.FC = () => {
           )}
         </header>
 
-        {/* Text Content with Word Dictionary on Click */}
+        {/* Accessible screen-reader instructions and live feedback */}
+        <p id="reader-word-instructions" className="sr-only">
+          Interactive reading canvas. Press Left or Right arrow keys to move between words, and press Enter or Space on any word to listen to pronunciation or save it to your Word Bank.
+        </p>
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {liveStatus}
+        </div>
+
+        {/* Text Content with Keyboard & Click Word Dictionary (roving tabIndex: 1 tab stop for prose) */}
         <div
-          onClick={handleWordClick}
+          aria-describedby="reader-word-instructions"
           className={`${fontClass} leading-relaxed text-foreground space-y-6 select-text cursor-text`}
         >
-          {writing.content.split('\n\n').map((paragraph, idx) => (
+          {tokenized.paragraphs.map((tokens, idx) => (
             <p key={idx} className="leading-relaxed">
-              {paragraph.split(' ').map((word, wIdx) => (
-                <span
-                  key={wIdx}
-                  className="hover:bg-primary/20 hover:rounded-sm transition-colors cursor-pointer"
-                >
-                  {word}{' '}
-                </span>
-              ))}
+              {tokens.map((token) =>
+                token.interactive ? (
+                  <span
+                    key={token.key}
+                    ref={(el) => {
+                      wordRefs.current[token.key] = el;
+                    }}
+                    role="button"
+                    tabIndex={token.key === effectiveActiveWordKey ? 0 : -1}
+                    aria-label={`Word: ${token.cleanWord}`}
+                    onFocus={() => setFocusedWordKey(token.key)}
+                    onClick={(e) => openWordHelper(token.cleanWord, e.currentTarget, token.key)}
+                    onKeyDown={(e) => handleWordKeyDown(e, token)}
+                    className="hover:bg-primary/20 hover:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:bg-primary/25 focus-visible:rounded-sm transition-colors cursor-pointer"
+                  >
+                    {token.rawToken}{' '}
+                  </span>
+                ) : (
+                  <span key={token.key}>{token.rawToken}{' '}</span>
+                )
+              )}
             </p>
           ))}
         </div>
@@ -402,11 +500,9 @@ export const ReaderPage: React.FC = () => {
         <WordPopup
           word={popupWord}
           position={popupPos}
-          onClose={() => {
-            setPopupPos(null);
-            setPopupWord(null);
-          }}
+          onClose={handleClosePopup}
           sourceTitle={writing.title}
+          onAnnounce={setLiveStatus}
         />
       )}
 

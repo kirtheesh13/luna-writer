@@ -2,22 +2,25 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
-  ArrowRight,
   BookOpen,
   Clock,
   Feather,
-  Filter,
   Mail,
   RefreshCw,
   Scroll,
   Search,
-  Sparkles,
-  Star,
+  X,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { CategoryType, CefrLevel } from '@/types';
 import { Interactive3DCard } from '@/components/Interactive3DCard';
+import { ColdStartFeedback, FallbackNoticeBanner } from '@/components/ColdStartFeedback';
+import {
+  formatLibraryCountLabel,
+  getWriteCtaLabel,
+  hasActiveLibraryFilters,
+} from '@/lib/libraryFilters';
 
 interface CategoryPageProps {
   category: CategoryType;
@@ -88,6 +91,13 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ category }) => {
   });
 
   const levels: (CefrLevel | 'All')[] = ['All', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  const filtersActive = hasActiveLibraryFilters(search, selectedLevel);
+  const itemCount = data?.total ?? (data?.items?.length || 0);
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setSelectedLevel('All');
+  };
 
   return (
     <div className="space-y-8 animate-fade-in pb-16">
@@ -110,8 +120,8 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ category }) => {
                 <span className="rounded-md border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-primary">
                   {meta.accentBadge}
                 </span>
-                <span className="text-xs font-semibold text-muted-foreground">
-                  {data?.total ?? (data?.items?.length || 0)} pieces in library
+                <span className="text-xs font-semibold text-muted-foreground" data-testid="library-item-count">
+                  {isLoading ? 'Loading library...' : formatLibraryCountLabel(itemCount, filtersActive)}
                 </span>
               </div>
 
@@ -131,7 +141,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ category }) => {
             className="btn-tactile-3d inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-bold text-primary-foreground shrink-0 self-start sm:self-auto"
           >
             <Feather className="h-4 w-4" />
-            <span>Write a {meta.singTitle}</span>
+            <span>{getWriteCtaLabel(category)}</span>
           </Link>
         </div>
 
@@ -143,11 +153,22 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ category }) => {
             <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
+              aria-label={`Search ${category}`}
               placeholder={`Search ${category} by title, description, or topic...`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-2xl border border-input bg-background/80 py-2.5 pl-10 pr-4 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 shadow-inner"
+              className="w-full rounded-2xl border border-input bg-background/80 py-2.5 pl-10 pr-9 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 shadow-inner"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search query"
+                className="absolute right-2.5 top-2 rounded-lg p-1 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           {/* CEFR Level Filter Pills */}
@@ -176,28 +197,44 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ category }) => {
         </div>
       </div>
 
+      {data?.source === 'fallback' && !isLoading && (
+        <FallbackNoticeBanner
+          reason={data.fallbackReason}
+          onRetry={() => refetch()}
+          context={`built-in sample ${category} library`}
+        />
+      )}
+
       {/* =================================================================== */}
       {/* WRITINGS GRID (Interactive 3D Mouse-Tilt Cards)                     */}
       {/* =================================================================== */}
       {isLoading ? (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3, 4, 5, 6].map((n) => (
-            <div
-              key={n}
-              className="h-56 rounded-3xl border border-border bg-card p-6 shadow-md animate-pulse"
-            />
-          ))}
+        <div className="space-y-4">
+          <ColdStartFeedback
+            isLoading={isLoading}
+            onRetry={() => refetch()}
+            resourceLabel={meta.title}
+          />
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div
+                key={n}
+                className="h-56 rounded-3xl border border-border bg-card p-6 shadow-md animate-pulse"
+              />
+            ))}
+          </div>
         </div>
       ) : error ? (
         <div className="rounded-3xl border border-destructive/30 bg-destructive/10 p-8 text-center space-y-3">
           <AlertCircle className="mx-auto h-8 w-8 text-destructive" />
           <h3 className="font-serif text-lg font-bold text-foreground">
-            Connection Connecting...
+            Unable to Connect to {meta.title}
           </h3>
-          <p className="text-xs text-muted-foreground">
-            The server was just started. Click below to refresh your reading room.
+          <p className="text-xs text-muted-foreground max-w-md mx-auto">
+            The server may still be waking up after an idle pause. Retry below to load this reading room.
           </p>
           <button
+            type="button"
             onClick={() => refetch()}
             className="btn-tactile-3d inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-primary-foreground"
           >
@@ -265,23 +302,39 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({ category }) => {
           ))}
         </div>
       ) : (
-        <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center space-y-3">
+        <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center space-y-4">
           <Icon className="mx-auto h-12 w-12 text-muted-foreground/40" />
           <h3 className="font-serif text-xl font-bold text-foreground">
-            No {category} found
+            {filtersActive ? 'No matches found' : `No ${category} found`}
           </h3>
-          <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            {search || selectedLevel !== 'All'
-              ? 'Try clearing your search term or level filter to explore all available pieces.'
-              : `Be the very first writer to publish an inspiring ${meta.singTitle} to this room!`}
+          <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
+            {filtersActive
+              ? `No ${category} matched ${search.trim() ? `“${search.trim()}”` : 'your current filters'}${
+                  selectedLevel !== 'All' ? ` at CEFR level ${selectedLevel}` : ''
+                }. Clear your search or reset filters to browse the full library.`
+              : `Be the first writer to publish ${getWriteCtaLabel(category).replace('Write ', '')} to this room!`}
           </p>
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            {filtersActive && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="btn-tactile-3d inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold text-primary-foreground"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Clear search &amp; reset filters</span>
+              </button>
+            )}
             <Link
               to={`/studio?category=${category}`}
-              className="btn-tactile-3d inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold text-primary-foreground"
+              className={`${
+                filtersActive
+                  ? 'btn-tactile-secondary text-foreground'
+                  : 'btn-tactile-3d text-primary-foreground'
+              } inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold`}
             >
               <Feather className="h-4 w-4" />
-              <span>Write a {meta.singTitle} Now</span>
+              <span>{getWriteCtaLabel(category, ' Now')}</span>
             </Link>
           </div>
         </div>

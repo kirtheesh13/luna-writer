@@ -121,7 +121,7 @@ export const LunaHero3DArt: React.FC<LunaHero3DArtProps> = ({ className = '' }) 
           <Sparkles className="h-4 w-4 text-purple-400 animate-spin-slow" />
           <div>
             <span className="text-xs font-bold text-foreground block">Gemini 2.5 AI Gate</span>
-            <span className="text-[10px] text-muted-foreground block">A1+ Community Publishing</span>
+            <span className="text-[10px] text-muted-foreground block">CEFR A1 or Higher (A1+)</span>
           </div>
         </div>
       </div>

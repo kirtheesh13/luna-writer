@@ -524,9 +524,15 @@ async def get_weekly_improvement(
     )
 
 
+def _is_valid_object_id(val: str) -> bool:
+    return bool(re.fullmatch(r"[0-9a-fA-F]{24}", (val or "").strip()))
+
+
 @router.get("/{id}", response_model=WritingOut)
 async def get_writing_by_id(id: str, current_user: Optional[dict] = Depends(get_current_user_optional)):
     if db_manager.is_connected_to_mongo:
+        if not _is_valid_object_id(id):
+            raise HTTPException(status_code=404, detail="Writing not found.")
         doc = await Writing.get(id)
         if not doc:
             raise HTTPException(status_code=404, detail="Writing not found.")
@@ -620,6 +626,8 @@ async def create_writing(req: WritingCreate, current_user: Optional[dict] = Depe
 async def update_writing(id: str, req: WritingUpdate, current_user: Optional[dict] = Depends(get_current_user_optional)):
     now = datetime.utcnow()
     if db_manager.is_connected_to_mongo:
+        if not _is_valid_object_id(id):
+            raise HTTPException(status_code=404, detail="Writing not found.")
         doc = await Writing.get(id)
         if not doc:
             raise HTTPException(status_code=404, detail="Writing not found.")
@@ -708,6 +716,8 @@ async def update_writing(id: str, req: WritingUpdate, current_user: Optional[dic
 @router.delete("/{id}")
 async def delete_writing(id: str, current_user: Optional[dict] = Depends(get_current_user_optional)):
     if db_manager.is_connected_to_mongo:
+        if not _is_valid_object_id(id):
+            raise HTTPException(status_code=404, detail="Writing not found.")
         doc = await Writing.get(id)
         if not doc:
             raise HTTPException(status_code=404, detail="Writing not found.")

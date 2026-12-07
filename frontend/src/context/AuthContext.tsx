@@ -27,22 +27,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
 
   useEffect(() => {
+    let active = true;
     async function loadUser() {
       if (token) {
         try {
           const u = await api.getMe();
+          if (!active) return;
           setUser(u);
           localStorage.setItem('luna_auth_user', JSON.stringify(u));
-        } catch {
-          localStorage.removeItem('luna_auth_token');
-          localStorage.removeItem('luna_auth_user');
-          setToken(null);
-          setUser(null);
+        } catch (err) {
+          if (!active) return;
+          const status =
+            err && typeof err === 'object' && 'status' in err
+              ? Number((err as { status?: unknown }).status)
+              : undefined;
+          // Clear token only when the server explicitly rejects credentials (401/403),
+          // never wipe a valid session on a transient cold-start timeout.
+          if (status === 401 || status === 403) {
+            localStorage.removeItem('luna_auth_token');
+            localStorage.removeItem('luna_auth_user');
+            setToken(null);
+            setUser(null);
+          } else {
+            console.warn('Auth profile check deferred due to transient connectivity:', err);
+          }
         }
       }
-      setIsLoading(false);
+      if (active) setIsLoading(false);
     }
     loadUser();
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   const login = async (email: string, pass: string) => {

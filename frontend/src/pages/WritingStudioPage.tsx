@@ -236,7 +236,7 @@ export const WritingStudioPage: React.FC = () => {
         );
       } else {
         setFlashMessage(
-          `Excellent work! Your writing is at CEFR Level ${result.cefr_level} and is eligible to be published!`
+          `Excellent work! Your writing is at CEFR Level ${result.cefr_level} (meets the A1+ requirement) and is eligible to be published!`
         );
       }
     } catch (e: any) {
@@ -249,7 +249,9 @@ export const WritingStudioPage: React.FC = () => {
   // Publish to Community
   const handlePublish = async () => {
     if (!title.trim() || words < 20) {
-      setFlashMessage('Please add a title and write at least 20 words to publish.');
+      setFlashMessage(
+        'Please add a title and write at least 20 words to qualify for CEFR A1 or higher (A1+) publishing.'
+      );
       return;
     }
 
@@ -612,14 +614,19 @@ export const WritingStudioPage: React.FC = () => {
           </div>
 
           {/* The Publish to Community Button */}
-          <button
-            onClick={handlePublish}
-            disabled={isEvaluating}
-            className="btn-tactile-3d w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl px-7 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
-          >
-            <Send className="h-4 w-4" />
-            <span>Publish to Community Showcase</span>
-          </button>
+          <div className="flex flex-col items-stretch sm:items-end gap-1 w-full sm:w-auto">
+            <button
+              onClick={handlePublish}
+              disabled={isEvaluating}
+              className="btn-tactile-3d w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl px-7 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+              <span>Publish to Community Showcase</span>
+            </button>
+            <span className="text-[11px] text-muted-foreground text-center sm:text-right">
+              Publishing gate: CEFR A1 or higher (A1+, score 50+, 20+ words)
+            </span>
+          </div>
         </div>
       </div>
 

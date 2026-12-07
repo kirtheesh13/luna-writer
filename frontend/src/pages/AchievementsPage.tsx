@@ -15,9 +15,10 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Interactive3DCard } from '@/components/Interactive3DCard';
+import { ColdStartFeedback, FallbackNoticeBanner } from '@/components/ColdStartFeedback';
 
 export const AchievementsPage: React.FC = () => {
-  const { data: stats, isLoading } = useQuery({
+  const { data: stats, isLoading, refetch } = useQuery({
     queryKey: ['achievements'],
     queryFn: () => api.getAchievements(),
   });
@@ -46,11 +47,26 @@ export const AchievementsPage: React.FC = () => {
         </div>
       </div>
 
+      {stats?.source === 'fallback' && !isLoading && (
+        <FallbackNoticeBanner
+          reason={stats.fallbackReason}
+          onRetry={() => refetch()}
+          context="locally cached reading achievements"
+        />
+      )}
+
       {isLoading ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-36 rounded-3xl border border-border bg-card animate-pulse" />
-          ))}
+        <div className="space-y-4">
+          <ColdStartFeedback
+            isLoading={isLoading}
+            onRetry={() => refetch()}
+            resourceLabel="Achievements & Reading Habits"
+          />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-36 rounded-3xl border border-border bg-card animate-pulse" />
+            ))}
+          </div>
         </div>
       ) : stats ? (
         <>

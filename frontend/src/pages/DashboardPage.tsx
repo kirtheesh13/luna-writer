@@ -288,7 +288,7 @@ export const DashboardPage: React.FC = () => {
                 No published pieces yet
               </h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                Write a story, article, letter, or email and click "Publish to Community" once it meets the A1 benchmark!
+                Write a story, article, letter, or email (20+ words) and click "Publish to Community Showcase" once it reaches CEFR A1 or higher (A1+, score 50+)!
               </p>
               <Link
                 to="/studio"
