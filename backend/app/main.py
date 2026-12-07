@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.app.config import settings
 from backend.app.database import db_manager
-from backend.app.routers import auth, evaluation, reading, uploads, vocabulary, writings
+from backend.app.routers import auth, conversations, evaluation, reading, uploads, vocabulary, writings
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,6 +44,7 @@ app.add_middleware(
 # Register API Routers
 app.include_router(auth.router)
 app.include_router(writings.router)
+app.include_router(conversations.router)
 app.include_router(reading.router)
 app.include_router(evaluation.router)
 app.include_router(vocabulary.router)
@@ -65,8 +66,13 @@ async def health_check():
         "gemini_ai": bool(settings.GEMINI_API_KEY)
     }
 
-# Mount Frontend in Production if built
+# Mount Frontend in Production if built & serve uploaded conversation audio with Range support
 FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+FRONTEND_PUBLIC_AUDIO = Path(__file__).resolve().parent.parent.parent / "frontend" / "public" / "audio"
+AUDIO_DIR = FRONTEND_PUBLIC_AUDIO if FRONTEND_PUBLIC_AUDIO.exists() else (FRONTEND_DIST / "audio")
+if AUDIO_DIR.exists():
+    app.mount("/audio", StaticFiles(directory=AUDIO_DIR), name="audio")
+
 if FRONTEND_DIST.exists():
     app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
 

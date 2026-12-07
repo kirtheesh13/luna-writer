@@ -458,3 +458,203 @@ Return ONLY valid JSON matching this schema:
     except Exception as e:
         logger.warning(f"Gemini API highlight call failed, using fallback: {e}")
         return fallback_response
+
+
+class ConversationAIUnavailableError(Exception):
+    """Raised when live Gemini AI review for a conversation cannot be completed safely."""
+
+
+ALLOWED_DIALOGUE_CEFR = {"A1", "A2", "B1", "B2", "C1", "C2"}
+LEARNING_ESTIMATE_DISCLAIMER = (
+    "Learning estimate only based on dialogue evidence—this is not an official CEFR certification or exam score."
+)
+
+
+def term_appears_in_dialogue(term: str, dialogue_body: str) -> bool:
+    """Return True only when the exact word or phrase appears inside the dialogue turns."""
+    cleaned = (term or "").strip()
+    if not cleaned or not dialogue_body:
+        return False
+    pattern = r"(?<!\w)" + re.escape(cleaned) + r"(?!\w)"
+    return bool(re.search(pattern, dialogue_body, re.IGNORECASE))
+
+
+def filter_dialogue_vocabularies(
+    raw_items: Any,
+    dialogue_body: str,
+) -> List[Dict[str, Any]]:
+    """Keep only valid, non-duplicate vocabulary terms grounded verbatim in the dialogue."""
+    if not isinstance(raw_items, list):
+        return []
+
+    filtered: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        term = str(item.get("term") or item.get("word") or "").strip()
+        if not term or len(term) > 60:
+            continue
+        key = term.lower()
+        if key in seen:
+            continue
+        if not term_appears_in_dialogue(term, dialogue_body):
+            continue
+
+        meaning = str(item.get("meaning_in_context") or item.get("definition") or "").strip()
+        if not meaning:
+            continue
+
+        raw_lvl = str(item.get("cefr_level") or "").strip().upper()
+        cefr_level = raw_lvl if raw_lvl in ALLOWED_DIALOGUE_CEFR else None
+        example_turn = str(item.get("example_turn") or item.get("sample") or "").strip() or None
+
+        seen.add(key)
+        filtered.append({
+            "term": term,
+            "meaning_in_context": meaning,
+            "cefr_level": cefr_level,
+            "example_turn": example_turn,
+        })
+
+    return filtered[:8]
+
+
+async def generate_conversation_review(
+    title: str,
+    main_topic: str,
+    speakers: List[str],
+    turns: List[Dict[str, str]],
+) -> Dict[str, Any]:
+    """Generate a live Gemini AI review of a conversation without fabricating AI responses on failure."""
+    if not settings.GEMINI_API_KEY:
+        raise ConversationAIUnavailableError(
+            "Live AI review is unavailable right now because no AI API key is configured on the server."
+        )
+
+    dialogue_lines = [
+        f"{t.get('speaker', 'Speaker')}: {t.get('text', '')}".strip()
+        for t in turns
+        if (t.get("text") or "").strip()
+    ]
+    dialogue_body = " ".join((t.get("text") or "").strip() for t in turns)
+    word_count = len(re.findall(r"\b[a-zA-Z']+\b", dialogue_body))
+
+    if len(dialogue_lines) < 2 or word_count < 15:
+        return {
+            "cefr_review": {
+                "estimated_level": "Uncertain",
+                "confidence": "limited",
+                "explanation": (
+                    "The dialogue is too brief to support a reliable CEFR estimate across grammar, "
+                    "vocabulary range, and conversational flow."
+                ),
+                "disclaimer": LEARNING_ESTIMATE_DISCLAIMER,
+            },
+            "pros": ["Includes a direct exchange between speakers."],
+            "cons": [
+                "Needs several more connected turns, follow-up questions, and topic development to evaluate fluency cleanly."
+            ],
+            "good_vocabularies": [],
+            "vocabulary_note": "Too little dialogue text is available to extract standout vocabulary items.",
+        }
+
+    transcript_block = "\n".join(dialogue_lines)
+    speakers_label = ", ".join(speakers) if speakers else "the speakers"
+
+    prompt = f"""You are a supportive English conversation coach and applied CEFR evaluator.
+Evaluate this curated conversation titled "{title}" between {speakers_label}.
+Stated Main Topic: "{main_topic}"
+
+Dialogue Transcript:
+\"\"\"
+{transcript_block}
+\"\"\"
+
+Instructions:
+1. CEFR Review: Estimate the overall CEFR level (one of: A1, A2, B1, B2, C1, C2 — OR "Uncertain" if evidence is truly insufficient). Cite specific evidence from vocabulary, grammar structures, sentence complexity, and conversational turn-taking. State clearly in "disclaimer" that this is a learning estimate, NOT an official CEFR certification or exam score.
+2. Pros: Highlight 2-4 concrete strengths in how speakers make the exchange lively and stay centered on "{main_topic}" (natural reactions, follow-up questions building on the previous reply, balanced turns, graceful returns after brief subtopics).
+3. Cons: Give 1-3 specific, honest, constructive improvement ideas (e.g., building more directly on a partner's remark, inviting another view, or smoothing a transition back to the main topic). Do NOT invent faults; if the dialogue has no significant flaws, state so briefly and offer one small optional refinement.
+4. Good Vocabularies: Pick 3-6 genuinely useful words or natural conversational phrases that LITERALLY APPEAR VERBATIM inside the Dialogue Transcript above. Do NOT include any word or phrase absent from the transcript. If few or no noteworthy expressions appear, return an empty list or only verified terms and explain briefly in "vocabulary_note". Only provide "cefr_level" (A1-C2) when reliably determinable; otherwise use null.
+
+Return ONLY valid JSON matching this exact structure:
+{{
+  "cefr_review": {{
+    "estimated_level": "<A1|A2|B1|B2|C1|C2|Uncertain>",
+    "confidence": "<high|moderate|limited>",
+    "explanation": "<2-3 sentence evidence-backed explanation covering vocabulary, grammar, sentence complexity, and conversational flow>",
+    "disclaimer": "{LEARNING_ESTIMATE_DISCLAIMER}"
+  }},
+  "pros": ["<strength 1>", "<strength 2>"],
+  "cons": ["<constructive point or minor optional refinement>"],
+  "good_vocabularies": [
+    {{
+      "term": "<exact word or phrase from transcript>",
+      "meaning_in_context": "<short meaning in this conversation>",
+      "cefr_level": "<A1|A2|B1|B2|C1|C2 or null>",
+      "example_turn": "<Speaker line where it appears>"
+    }}
+  ],
+  "vocabulary_note": "<Optional note if few useful terms appear, else empty string>"
+}}"""
+
+    try:
+        model = genai.GenerativeModel(settings.AI_MODEL_NAME)
+        response = await model.generate_content_async(
+            prompt,
+            generation_config={"response_mime_type": "application/json", "temperature": 0.35},
+        )
+        raw_data = _extract_json(response.text)
+    except Exception as e:
+        logger.warning(f"Gemini conversation review failed: {type(e).__name__}: {e}")
+        raise ConversationAIUnavailableError(
+            "Live AI Consulted Review is temporarily unavailable (service error or rate limit reached). Please try again shortly."
+        )
+
+    cefr_raw = raw_data.get("cefr_review") if isinstance(raw_data.get("cefr_review"), dict) else {}
+    est_lvl = str(cefr_raw.get("estimated_level") or "Uncertain").strip()
+    if est_lvl.upper() in ALLOWED_DIALOGUE_CEFR:
+        est_lvl = est_lvl.upper()
+    else:
+        est_lvl = "Uncertain"
+
+    conf = str(cefr_raw.get("confidence") or "moderate").strip().lower()
+    if conf not in {"high", "moderate", "limited"}:
+        conf = "limited" if est_lvl == "Uncertain" else "moderate"
+
+    explanation = str(cefr_raw.get("explanation") or "").strip()
+    if not explanation:
+        explanation = (
+            "Limited conversational evidence was returned; review speaker phrasing and turn complexity directly in the transcript."
+        )
+
+    disclaimer = str(cefr_raw.get("disclaimer") or "").strip()
+    if "not an official" not in disclaimer.lower():
+        disclaimer = LEARNING_ESTIMATE_DISCLAIMER
+
+    pros = [str(p).strip() for p in (raw_data.get("pros") or []) if str(p).strip()][:5]
+    cons = [str(c).strip() for c in (raw_data.get("cons") or []) if str(c).strip()][:4]
+    if not pros:
+        pros = ["Speakers respond directly to one another while staying oriented around the main topic."]
+    if not cons:
+        cons = ["No significant conversational gaps noted; speakers could also ask one more reflective follow-up question."]
+
+    verified_vocab = filter_dialogue_vocabularies(raw_data.get("good_vocabularies"), dialogue_body)
+    vocab_note = str(raw_data.get("vocabulary_note") or "").strip()
+    if not verified_vocab and not vocab_note:
+        vocab_note = (
+            "No standout vocabulary items from the transcript met the highlight criteria for this dialogue."
+        )
+
+    return {
+        "cefr_review": {
+            "estimated_level": est_lvl,
+            "confidence": conf,
+            "explanation": explanation,
+            "disclaimer": disclaimer,
+        },
+        "pros": pros,
+        "cons": cons,
+        "good_vocabularies": verified_vocab,
+        "vocabulary_note": vocab_note or None,
+    }

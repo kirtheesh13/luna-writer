@@ -11,6 +11,7 @@ import {
   LogOut,
   Mail,
   Menu,
+  MessageSquare,
   Moon,
   Palette,
   Scroll,
@@ -45,6 +46,7 @@ export const Navbar: React.FC = () => {
     { name: 'Articles', path: '/articles', icon: Scroll },
     { name: 'Letters', path: '/letters', icon: Feather },
     { name: 'Emails', path: '/emails', icon: Mail },
+    { name: 'Conversations', path: '/conversations', icon: MessageSquare },
     { name: 'Achievements', path: '/achievements', icon: Trophy },
     { name: 'My Write-Ups', path: '/write-ups', icon: FileText },
     { name: 'Weekly Growth', path: '/weekly-growth', icon: TrendingUp, showDot: needsWeeklyReminder },
@@ -76,14 +78,14 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden items-center gap-0.5 xl:gap-1 lg:flex">
+        <nav className="hidden items-center gap-0.5 xl:flex">
           {navLinks.map((link) => {
             const active = isActive(link.path);
             return (
               <Link
                 key={link.path}
                 to={link.path}
-                className={`relative rounded-lg px-1.5 xl:px-2.5 py-1.5 text-[11px] xl:text-sm font-medium whitespace-nowrap transition-all flex items-center gap-1 xl:gap-1.5 ${
+                className={`relative rounded-lg px-1.5 xl:px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-all flex items-center gap-1 ${
                   active
                     ? 'bg-secondary text-primary shadow-xs font-semibold'
                     : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
@@ -162,7 +164,7 @@ export const Navbar: React.FC = () => {
           {/* Mobile / Tablet Menu Toggle */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground lg:hidden"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground xl:hidden"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5 text-foreground" />}
@@ -172,7 +174,7 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile / Tablet Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="border-b border-border bg-background px-4 py-3 lg:hidden">
+        <div className="border-b border-border bg-background px-4 py-3 xl:hidden">
           <div className="flex flex-col gap-1">
             {navLinks.map((link) => {
               const active = isActive(link.path);

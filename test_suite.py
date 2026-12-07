@@ -398,6 +398,137 @@ def run_tests():
             f"  Library search/filter verified: match={matched_json['total']}, empty={empty_json['total']}, reset={reset_res['total']}, non-ObjectId status=404"
         )
 
+        # 14. Conversation Practice Library, Filtering, AI Consulted Review & Dialogue-Grounded Vocabulary
+        print("\n--- Test 14: Conversation Practice Room & AI Consulted Review ---")
+        conv_res = client.get("/api/conversations")
+        assert conv_res.status_code == 200
+        conv_data = conv_res.json()
+        assert conv_data["total"] >= 1, f"Expected at least 1 conversation, got {conv_data['total']}"
+
+        # Verify homepage dynamic summary reflects live counts across all 4 rooms + conversations
+        summary_res = client.get("/api/writings/meta/summary")
+        assert summary_res.status_code == 200
+        summary = summary_res.json()
+        assert summary["conversations_total"] == conv_data["total"]
+        assert summary["library_total"] == summary["writings_total"] + summary["conversations_total"]
+
+        # Verify search + CEFR filter + zero-match empty state + reset + detail + 404
+        c1_convs = client.get("/api/conversations?level=C1").json()
+        assert c1_convs["total"] >= 1 and all(c["level"] == "C1" for c in c1_convs["items"])
+        topic_match = client.get("/api/conversations?search=Neptune").json()
+        assert topic_match["total"] >= 1
+        no_match = client.get("/api/conversations?search=__no_conversation_match_999__").json()
+        assert no_match["total"] == 0 and no_match["items"] == []
+
+        conv_detail = client.get("/api/conversations/conv-neptune-01")
+        assert conv_detail.status_code == 200
+        c1 = conv_detail.json()
+        assert c1["main_topic"] and len(c1["speakers"]) >= 2 and len(c1["turns"]) >= 100
+        assert c1.get("audio_url") == "/audio/neptune-deep-dive.m4a"
+        assert c1["turns"][0]["start_seconds"] == 0 and c1["turns"][0]["end_seconds"] > 0
+        audio_res = client.get(c1["audio_url"], headers={"Range": "bytes=0-1023"})
+        assert audio_res.status_code in (200, 206), f"Expected audio bytes, got {audio_res.status_code}"
+        assert client.get("/api/conversations/conv-does-not-exist").status_code == 404
+
+        # Verify dialogue vocabulary filter strips fabricated terms & preserves verbatim dialogue terms
+        from backend.app.services.ai_service import (
+            filter_dialogue_vocabularies,
+        )
+        dialogue_body = " ".join(t["text"] for t in c1["turns"])
+        filtered_vocab = filter_dialogue_vocabularies(
+            [
+                {"term": "optical illusion", "meaning_in_context": "A visual appearance caused by methane filtering red light", "cefr_level": "B2"},
+                {"term": "hallucinatedwordxyz", "meaning_in_context": "Invented term absent from script", "cefr_level": "C1"},
+            ],
+            dialogue_body,
+        )
+        assert [v["term"] for v in filtered_vocab] == ["optical illusion"], f"Unexpected vocab filtering: {filtered_vocab}"
+
+        # Verify mocked Gemini AI Consulted Review path enforces schema, CEFR disclaimer, and grounded vocab
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+        import json as _json
+        import backend.app.services.ai_service as ai_mod
+
+        fake_gemini_payload = {
+            "cefr_review": {
+                "estimated_level": "C1",
+                "confidence": "high",
+                "explanation": "Uses advanced scientific terminology, counterfactual conditionals, and rapid idiomatic turn-taking.",
+                "disclaimer": "Educational estimate only; not an official certificate.",
+            },
+            "pros": [
+                "The Host bridges vivid imagery smoothly back to scientific explanation.",
+                "Short affirmative interjections keep a 19-minute technical topic brisk and conversational.",
+            ],
+            "cons": [
+                "No significant issues; a brief mid-episode recap could help listeners consolidate key terms."
+            ],
+            "good_vocabularies": [
+                {"term": "retrograde orbit", "meaning_in_context": "Orbiting in the opposite direction of the host planet's spin", "cefr_level": "C1", "example_turn": c1["turns"][108]["text"]},
+                {"term": "nonexistent_fabricated_phrase", "meaning_in_context": "Should be stripped server-side", "cefr_level": "B2"},
+            ],
+            "vocabulary_note": "",
+        }
+        fake_model = SimpleNamespace(
+            generate_content_async=AsyncMock(
+                return_value=SimpleNamespace(text=_json.dumps(fake_gemini_payload))
+            )
+        )
+        with patch.object(ai_mod.settings, "GEMINI_API_KEY", "test_mock_key"), patch.object(
+            ai_mod.genai, "GenerativeModel", return_value=fake_model
+        ):
+            mocked_review = client.post(
+                "/api/evaluate/conversation-review",
+                json={
+                    "conversation_id": c1["id"],
+                    "title": c1["title"],
+                    "main_topic": c1["main_topic"],
+                    "speakers": c1["speakers"],
+                    "turns": [{"speaker": t["speaker"], "text": t["text"]} for t in c1["turns"][:120]],
+                },
+            )
+        assert mocked_review.status_code == 200, mocked_review.text
+        rev_json = mocked_review.json()
+        assert list(rev_json.keys())[:4] == ["cefr_review", "pros", "cons", "good_vocabularies"]
+        assert "not an official" in rev_json["cefr_review"]["disclaimer"].lower()
+        assert [v["term"] for v in rev_json["good_vocabularies"]] == ["retrograde orbit"]
+
+        # Verify unconfigured AI key fails explicitly with HTTP 503 instead of faking a live AI review
+        with patch.object(ai_mod.settings, "GEMINI_API_KEY", ""):
+            unavail_review = client.post(
+                "/api/evaluate/conversation-review",
+                json={
+                    "conversation_id": c1["id"],
+                    "title": c1["title"],
+                    "main_topic": c1["main_topic"],
+                    "speakers": c1["speakers"],
+                    "turns": [{"speaker": t["speaker"], "text": t["text"]} for t in c1["turns"][:12]],
+                },
+            )
+        assert unavail_review.status_code == 503
+        assert "test_mock_key" not in unavail_review.text
+
+        # Verify manual Word Bank save from conversation vocabulary does not duplicate
+        save1 = client.post("/api/vocabulary", json={
+            "word": "retrograde orbit",
+            "definition": "Orbiting opposite to the host planet's spin",
+            "source_title": c1["title"],
+        }, headers=auth_headers)
+        save2 = client.post("/api/vocabulary", json={
+            "word": "retrograde orbit",
+            "definition": "Orbiting opposite to the host planet's spin",
+            "source_title": c1["title"],
+        }, headers=auth_headers)
+        assert save1.status_code == 200 and save2.status_code == 200
+        assert save1.json()["id"] == save2.json()["id"], "Duplicate Word Bank entries should not be created"
+        assert client.delete(f"/api/vocabulary/{save1.json()['id']}", headers=auth_headers).status_code == 200
+
+        print(
+            f"  Conversation Practice verified: count={conv_data['total']}, summary_total={summary['library_total']}, "
+            "audio streaming/range OK, filters/empty/404 OK, dialogue vocab filtering & 503 AI failure handling verified."
+        )
+
     print("\n" + "=" * 60)
     print("ALL TESTS PASSED WITH 100% SUCCESS!")
     print("=" * 60)

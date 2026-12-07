@@ -2,7 +2,12 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.services.ai_service import evaluate_writing_with_ai, generate_reading_highlights
+from backend.app.services.ai_service import (
+    ConversationAIUnavailableError,
+    evaluate_writing_with_ai,
+    generate_conversation_review,
+    generate_reading_highlights,
+)
 from backend.app.routers.auth import get_current_user_optional
 from backend.app.routers.vocabulary import get_user_saved_vocab_list
 
@@ -20,6 +25,19 @@ class ReadingHighlightRequest(BaseModel):
     title: str
     content: str
     category: str = "stories"
+
+
+class ConversationTurnInput(BaseModel):
+    speaker: str
+    text: str
+
+
+class ConversationReviewRequest(BaseModel):
+    conversation_id: str
+    title: str
+    main_topic: str
+    speakers: List[str] = Field(default_factory=list)
+    turns: List[ConversationTurnInput] = Field(..., min_length=1)
 
 
 @router.post("/writing")
@@ -60,3 +78,16 @@ async def get_reading_highlights(req: ReadingHighlightRequest):
         category=req.category,
     )
     return result
+
+
+@router.post("/conversation-review")
+async def evaluate_conversation_review(req: ConversationReviewRequest):
+    try:
+        return await generate_conversation_review(
+            title=req.title,
+            main_topic=req.main_topic,
+            speakers=req.speakers,
+            turns=[{"speaker": t.speaker, "text": t.text} for t in req.turns],
+        )
+    except ConversationAIUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))

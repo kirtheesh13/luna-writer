@@ -3,9 +3,13 @@ import { Sparkles, ShieldCheck, BookOpen, Feather } from 'lucide-react';
 
 interface LunaHero3DArtProps {
   className?: string;
+  totalItemsCount?: number;
 }
 
-export const LunaHero3DArt: React.FC<LunaHero3DArtProps> = ({ className = '' }) => {
+export const LunaHero3DArt: React.FC<LunaHero3DArtProps> = ({
+  className = '',
+  totalItemsCount = 40,
+}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [transform, setTransform] = useState('perspective(1200px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)');
   const [glare, setGlare] = useState({ x: 50, y: 50, opacity: 0 });
@@ -105,7 +109,9 @@ export const LunaHero3DArt: React.FC<LunaHero3DArtProps> = ({ className = '' }) 
           <span className="flex h-3 w-3 rounded-full bg-emerald-400 shadow-sm animate-pulse" />
           <div>
             <span className="text-xs font-bold text-foreground block">CEFR A1 to C2 Standard</span>
-            <span className="text-[10px] text-muted-foreground block">34 Masterclass Write-Ups</span>
+            <span className="text-[10px] text-muted-foreground block">
+              {totalItemsCount} Masterclass Items Ready
+            </span>
           </div>
         </div>
       </div>

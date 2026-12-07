@@ -18,6 +18,7 @@ from backend.app.models.writing import (
 )
 from backend.app.routers.auth import get_current_user_optional, get_current_user_required
 from backend.app.services.ai_service import heuristic_evaluate_writing
+from backend.app.services.conversation_data import get_curated_conversations
 
 router = APIRouter(prefix="/api/writings", tags=["Writings"])
 
@@ -215,6 +216,36 @@ async def list_public_writings(
             total=total,
             category=category,
         )
+
+
+@router.get("/meta/summary")
+async def get_library_summary():
+    """Return live public piece counts across all four reading/writing rooms plus curated conversations."""
+    categories = ["stories", "articles", "letters", "emails"]
+    counts: Dict[str, int] = {}
+
+    if db_manager.is_connected_to_mongo:
+        for cat in categories:
+            counts[cat] = await Writing.find(
+                Writing.visibility == "public",
+                Writing.category == cat,
+            ).count()
+    else:
+        public_items = [
+            w for w in db_manager._memory_store["writings"]
+            if w.get("visibility", "public") == "public"
+        ]
+        for cat in categories:
+            counts[cat] = sum(1 for w in public_items if (w.get("category") or "").lower() == cat)
+
+    convs_count = len(get_curated_conversations())
+    writings_total = sum(counts.values())
+    return {
+        "counts": counts,
+        "writings_total": writings_total,
+        "conversations_total": convs_count,
+        "library_total": writings_total + convs_count,
+    }
 
 
 @router.get("/user/mine", response_model=WritingListResponse)

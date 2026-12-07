@@ -49,6 +49,11 @@ export const Footer: React.FC = () => {
                   Practical Everyday Emails
                 </Link>
               </li>
+              <li>
+                <Link to="/conversations" className="text-muted-foreground hover:text-primary transition-colors">
+                  Conversation Practice
+                </Link>
+              </li>
             </ul>
           </div>
 

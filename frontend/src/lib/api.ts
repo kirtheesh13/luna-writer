@@ -1,6 +1,10 @@
 import {
   CategoryType,
   CefrLevel,
+  ConversationItem,
+  ConversationListResponse,
+  ConversationReview,
+  LibrarySummary,
   ReadingHighlight,
   ReadingStats,
   SavedVocabularyUsage,
@@ -13,12 +17,14 @@ import {
   WritingListResponse,
 } from '@/types';
 import { SEED_WRITINGS } from '@/data/seedWritings';
+import { CURATED_CONVERSATIONS } from '@/data/conversationsData';
 import { matchVocabWordInText } from '@/lib/vocabMatcher';
 import {
   createTimeoutSignal,
   DEFAULT_AUTH_TIMEOUT_MS,
   DEFAULT_READ_TIMEOUT_MS,
   describeError,
+  fetchConversationsWithFallback,
   fetchIdempotentJson,
   fetchWritingsWithFallback,
 } from '@/lib/libraryClient';
@@ -758,6 +764,89 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Upload failed' }));
       throw new Error(err.detail || 'File upload failed');
     }
+    return res.json();
+  },
+
+  // Library Counts Summary (dynamic counts across rooms + curated conversations)
+  async getLibrarySummary(): Promise<LibrarySummary> {
+    try {
+      const summary = await fetchIdempotentJson<LibrarySummary>(`${API_BASE}/writings/meta/summary`, {
+        timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+        maxRetries: 1,
+      });
+      return { ...summary, source: 'api' };
+    } catch (err) {
+      const fallbackReason = describeError(err);
+      console.warn('API library summary fallback:', fallbackReason);
+      const counts: Record<CategoryType, number> = {
+        stories: SEED_WRITINGS.filter((w) => w.category === 'stories').length,
+        articles: SEED_WRITINGS.filter((w) => w.category === 'articles').length,
+        letters: SEED_WRITINGS.filter((w) => w.category === 'letters').length,
+        emails: SEED_WRITINGS.filter((w) => w.category === 'emails').length,
+      };
+      const writings_total = Object.values(counts).reduce((a, b) => a + b, 0);
+      const conversations_total = CURATED_CONVERSATIONS.length;
+      return {
+        counts,
+        writings_total,
+        conversations_total,
+        library_total: writings_total + conversations_total,
+        source: 'fallback',
+        fallbackReason,
+      };
+    }
+  },
+
+  // Conversation Practice Library & AI Consulted Review
+  async getConversations(params?: { search?: string; level?: CefrLevel | 'All' }): Promise<ConversationListResponse> {
+    return fetchConversationsWithFallback({
+      params,
+      seedConversations: CURATED_CONVERSATIONS,
+      apiBase: API_BASE,
+    });
+  },
+
+  async getConversation(id: string): Promise<ConversationItem> {
+    try {
+      const item = await fetchIdempotentJson<ConversationItem>(`${API_BASE}/conversations/${id}`, {
+        timeoutMs: DEFAULT_READ_TIMEOUT_MS,
+        maxRetries: 1,
+      });
+      return { ...item, source: 'api' };
+    } catch (err) {
+      const reason = describeError(err);
+      console.warn('API fetch conversation error, falling back to curated samples:', reason);
+      const found = CURATED_CONVERSATIONS.find((c) => c.id === id);
+      if (found) {
+        return { ...found, source: 'fallback', fallbackReason: reason };
+      }
+      throw new Error(reason || 'Conversation not found');
+    }
+  },
+
+  async requestConversationReview(data: {
+    conversation_id: string;
+    title: string;
+    main_topic: string;
+    speakers: string[];
+    turns: { speaker: string; text: string }[];
+  }): Promise<ConversationReview> {
+    // Non-idempotent POST: never blind-retry, and never fabricate a fake live AI review on error.
+    const res = await fetch(`${API_BASE}/evaluate/conversation-review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+      signal: createTimeoutSignal(45000),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      const detail =
+        (errBody && typeof errBody.detail === 'string' && errBody.detail) ||
+        `AI Consulted Review unavailable (HTTP ${res.status}).`;
+      throw new Error(detail);
+    }
+
     return res.json();
   },
 };

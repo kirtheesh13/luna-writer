@@ -1,4 +1,12 @@
-import type { CategoryType, CefrLevel, Writing, WritingListResponse } from '../types/index.ts';
+import type {
+  CategoryType,
+  CefrLevel,
+  ConversationItem,
+  ConversationListResponse,
+  Writing,
+  WritingListResponse,
+} from '../types/index.ts';
+import { filterConversationsList } from './conversationHelpers.ts';
 
 export const DEFAULT_READ_TIMEOUT_MS = 12000;
 export const DEFAULT_AUTH_TIMEOUT_MS = 10000;
@@ -203,6 +211,65 @@ export async function fetchWritingsWithFallback({
       items: filtered,
       total: filtered.length,
       category: params?.category ?? null,
+      source: 'fallback',
+      fallbackReason: reason,
+    };
+  }
+}
+
+export interface FetchConversationsConfig {
+  params?: { search?: string; level?: CefrLevel | 'All' };
+  seedConversations: ConversationItem[];
+  apiBase?: string;
+  fetchFn?: typeof fetch;
+  sleepFn?: (ms: number) => Promise<void>;
+  timeoutMs?: number;
+  maxRetries?: number;
+  logger?: DiagnosticLogger;
+}
+
+export async function fetchConversationsWithFallback({
+  params,
+  seedConversations,
+  apiBase = '/api',
+  fetchFn = fetch,
+  sleepFn = defaultSleep,
+  timeoutMs = DEFAULT_READ_TIMEOUT_MS,
+  maxRetries = 1,
+  logger = defaultLogger,
+}: FetchConversationsConfig): Promise<ConversationListResponse> {
+  const query = new URLSearchParams();
+  if (params?.search?.trim()) query.append('search', params.search.trim());
+  if (params?.level && params.level !== 'All') query.append('level', params.level);
+
+  const qs = query.toString();
+  const url = qs ? `${apiBase}/conversations?${qs}` : `${apiBase}/conversations`;
+
+  try {
+    const data = await fetchIdempotentJson<ConversationListResponse>(url, {
+      timeoutMs,
+      maxRetries,
+      fetchFn,
+      sleepFn,
+      logger,
+    });
+
+    if (data && Array.isArray(data.items)) {
+      return {
+        items: data.items,
+        total: typeof data.total === 'number' ? data.total : data.items.length,
+        source: 'api',
+      };
+    }
+
+    throw new Error('Malformed /api/conversations payload');
+  } catch (err) {
+    const reason = describeError(err);
+    logger.warn('Conversation API unavailable, using built-in curated dialogues:', reason);
+    const filtered = filterConversationsList(seedConversations, params);
+    return {
+      items: filtered,
+      total: filtered.length,
       source: 'fallback',
       fallbackReason: reason,
     };

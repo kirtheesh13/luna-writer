@@ -205,3 +205,64 @@ export type ThemeType = 'midnight' | 'cyberpunk' | 'oxford' | 'emerald' | 'sunse
 export type FontType = 'serif' | 'sans' | 'mono';
 export type ReadingWidthType = 'comfortable' | 'compact' | 'wide';
 export type FontSize = 'normal' | 'large' | 'xlarge';
+
+export interface ConversationTurn {
+  id: string;
+  speaker: string;
+  text: string;
+  start_seconds?: number;
+  end_seconds?: number;
+}
+
+export interface ConversationItem {
+  id: string;
+  title: string;
+  main_topic: string;
+  context: string;
+  level: CefrLevel;
+  description: string;
+  speakers: string[];
+  tags: string[];
+  estimated_listening_minutes: number;
+  word_count: number;
+  audio_url?: string | null;
+  turns: ConversationTurn[];
+  source?: DataSource;
+  fallbackReason?: string;
+}
+
+export interface ConversationListResponse {
+  items: ConversationItem[];
+  total: number;
+  source?: DataSource;
+  fallbackReason?: string;
+}
+
+export interface LibrarySummary {
+  counts: Record<CategoryType, number>;
+  writings_total: number;
+  conversations_total: number;
+  library_total: number;
+  source?: DataSource;
+  fallbackReason?: string;
+}
+
+export interface ConversationVocabularyItem {
+  term: string;
+  meaning_in_context: string;
+  cefr_level?: string | null;
+  example_turn?: string | null;
+}
+
+export interface ConversationReview {
+  cefr_review: {
+    estimated_level: string;
+    confidence: string;
+    explanation: string;
+    disclaimer: string;
+  };
+  pros: string[];
+  cons: string[];
+  good_vocabularies: ConversationVocabularyItem[];
+  vocabulary_note?: string | null;
+}

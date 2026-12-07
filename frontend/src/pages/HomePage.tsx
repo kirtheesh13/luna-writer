@@ -12,6 +12,7 @@ import {
   Layers,
   Lightbulb,
   Mail,
+  MessageSquare,
   Moon,
   Scroll,
   ShieldCheck,
@@ -19,9 +20,12 @@ import {
   Star,
   Trophy,
   Zap,
+  Headphones,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { SEED_WRITINGS } from '@/data/seedWritings';
+import { CURATED_CONVERSATIONS } from '@/data/conversationsData';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Interactive3DCard } from '@/components/Interactive3DCard';
@@ -55,6 +59,24 @@ export const HomePage: React.FC = () => {
     retry: 1,
   });
 
+  const { data: librarySummary } = useQuery({
+    queryKey: ['library_summary'],
+    queryFn: () => api.getLibrarySummary(),
+    retry: 1,
+  });
+
+  const storiesCount =
+    librarySummary?.counts?.stories ?? SEED_WRITINGS.filter((w) => w.category === 'stories').length;
+  const articlesCount =
+    librarySummary?.counts?.articles ?? SEED_WRITINGS.filter((w) => w.category === 'articles').length;
+  const lettersCount =
+    librarySummary?.counts?.letters ?? SEED_WRITINGS.filter((w) => w.category === 'letters').length;
+  const emailsCount =
+    librarySummary?.counts?.emails ?? SEED_WRITINGS.filter((w) => w.category === 'emails').length;
+  const conversationsCount = librarySummary?.conversations_total ?? CURATED_CONVERSATIONS.length;
+  const writingsTotalCount = storiesCount + articlesCount + lettersCount + emailsCount;
+  const totalItemsCount = librarySummary?.library_total ?? writingsTotalCount + conversationsCount;
+
   const wordsOfMoment = [
     { word: 'Luminous', type: 'adj.', def: 'Radiating or reflecting light; shining, inspiring clarity.' },
     { word: 'Resonant', type: 'adj.', def: 'Deep, clear, and continuing to evoke meaning long after reading.' },
@@ -73,7 +95,7 @@ export const HomePage: React.FC = () => {
       gradient: 'from-purple-900/25 via-indigo-900/10 to-card/90',
       borderColor: 'border-purple-500/30 hover:border-purple-400/80',
       badge: 'Narrative Craft',
-      count: '10 Available',
+      count: `${storiesCount} Available`,
       badgeColor: 'bg-purple-500/15 text-purple-400 border-purple-500/30',
       symbol: '✦ Storytelling Sanctuary',
     },
@@ -86,7 +108,7 @@ export const HomePage: React.FC = () => {
       gradient: 'from-blue-900/25 via-cyan-900/10 to-card/90',
       borderColor: 'border-blue-500/30 hover:border-blue-400/80',
       badge: 'Logical Flow',
-      count: '8 Available',
+      count: `${articlesCount} Available`,
       badgeColor: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
       symbol: '✦ Analytical Clarity',
     },
@@ -99,7 +121,7 @@ export const HomePage: React.FC = () => {
       gradient: 'from-amber-900/25 via-orange-900/10 to-card/90',
       borderColor: 'border-amber-500/30 hover:border-amber-400/80',
       badge: 'Tone & Empathy',
-      count: '8 Available',
+      count: `${lettersCount} Available`,
       badgeColor: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
       symbol: '✦ Heart & Correspondence',
     },
@@ -112,7 +134,7 @@ export const HomePage: React.FC = () => {
       gradient: 'from-emerald-900/25 via-teal-900/10 to-card/90',
       borderColor: 'border-emerald-500/30 hover:border-emerald-400/80',
       badge: 'Concise Clarity',
-      count: '8 Available',
+      count: `${emailsCount} Available`,
       badgeColor: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
       symbol: '✦ Modern Workplace Mastery',
     },
@@ -252,14 +274,14 @@ export const HomePage: React.FC = () => {
 
           {/* Right Hero Column: 3D Interactive Masterpiece Artwork */}
           <div className="lg:col-span-5 relative flex items-center justify-center min-h-[420px] preserve-3d">
-            <LunaHero3DArt className="w-full" />
+            <LunaHero3DArt className="w-full" totalItemsCount={totalItemsCount} />
           </div>
 
         </div>
       </section>
 
       {/* =================================================================== */}
-      {/* 4 DEDICATED READING ROOM PORTALS (Interactive 3D Mouse Tilt Cards)   */}
+      {/* DEDICATED READING & CONVERSATION ROOM PORTALS                       */}
       {/* =================================================================== */}
       <section className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -268,14 +290,17 @@ export const HomePage: React.FC = () => {
               Curated Masterclass Libraries
             </span>
             <h2 className="mt-1 font-serif text-2xl sm:text-4xl font-extrabold text-foreground">
-              Explore the 4 Reading Rooms
+              Explore the Reading &amp; Conversation Rooms
             </h2>
             <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
               Move your cursor over each portal to inspect the room with real-time 3D tilt and specular lighting.
             </p>
           </div>
-          <span className="text-xs font-semibold text-muted-foreground">
-            34 Complete Write-Ups Ready
+          <span
+            data-testid="homepage-library-total"
+            className="text-xs font-semibold text-muted-foreground"
+          >
+            {totalItemsCount} Complete Items Ready ({writingsTotalCount} Write-Ups • {conversationsCount} Conversations)
           </span>
         </div>
 
@@ -330,6 +355,47 @@ export const HomePage: React.FC = () => {
             );
           })}
         </div>
+
+        {/* Dedicated Conversation Practice Spotlight Portal */}
+        <Interactive3DCard
+          maxTilt={6}
+          glareOpacity={0.18}
+          scaleOnHover={1.015}
+          className="rounded-3xl"
+        >
+          <Link
+            to="/conversations"
+            className="group relative flex flex-col md:flex-row md:items-center justify-between gap-6 rounded-3xl border border-rose-500/30 hover:border-rose-400/80 bg-gradient-to-r from-rose-900/25 via-indigo-900/15 to-card/95 p-7 shadow-lg transition-colors duration-300 preserve-3d"
+          >
+            <div className="flex items-start gap-4 sm:gap-5 preserve-3d">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-card shadow-md text-primary transition-transform duration-300 group-hover:scale-110 translate-z-md">
+                <MessageSquare className="h-6 w-6" />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-rose-500/30 bg-rose-500/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-400">
+                    Listening &amp; Spoken Flow
+                  </span>
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {conversationsCount} Available
+                  </span>
+                </div>
+                <h3 className="font-serif text-xl sm:text-2xl font-bold text-foreground group-hover:text-primary transition-colors">
+                  Conversation Practice
+                </h3>
+                <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
+                  Hear natural two-speaker dialogues across curated real-world and science topics. Practice lively follow-ups, see how speakers keep a conversation moving on its Main Topic, and consult an AI review when you’re ready.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs font-bold text-primary shrink-0 self-end md:self-center">
+              <Headphones className="h-4 w-4" />
+              <span>Enter Conversation Room</span>
+              <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </Link>
+        </Interactive3DCard>
       </section>
 
       {/* =================================================================== */}
