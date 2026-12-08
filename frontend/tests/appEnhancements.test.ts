@@ -14,10 +14,16 @@ import {
 } from '../src/lib/libraryFilters.ts';
 import {
   cleanInteractiveWord,
+  computeWordPopupPosition,
   formatWordAnnouncement,
   getNextInteractiveWordKey,
   tokenizeParagraphsForReader,
 } from '../src/lib/readerAccessibility.ts';
+import {
+  isNavItemActive,
+  MERGED_GROWTH_PATHS,
+  NAV_GROUPS,
+} from '../src/lib/navigationConfig.ts';
 import type { Writing } from '../src/types/index.ts';
 
 const SAMPLE_WRITINGS: Writing[] = [
@@ -228,4 +234,48 @@ test('reader word tokenization supports roving keyboard focus and accessible ann
     formatWordAnnouncement('saved', 'luminous', 'Lantern Harbor'),
     /Saved luminous from Lantern Harbor to your Word Bank/
   );
+});
+
+test('navigation groups order Speaking before Writing and submerge Growth & Achievements', () => {
+  assert.deepEqual(
+    NAV_GROUPS.map((g) => g.id),
+    ['speaking', 'writing']
+  );
+  assert.equal(NAV_GROUPS[0].label, 'Speaking');
+
+  assert.deepEqual(
+    NAV_GROUPS[0].items.map((i) => i.name),
+    ['Conversations']
+  );
+
+  assert.deepEqual(
+    NAV_GROUPS[1].items.map((i) => i.name),
+    ['Stories', 'Articles', 'Letters', 'Emails', 'Growth & Achievements', 'My Write-Ups', 'Word Bank']
+  );
+
+  const growthItem = NAV_GROUPS[1].items.find((i) => i.id === 'growth-achievements');
+  assert.ok(growthItem);
+  for (const route of MERGED_GROWTH_PATHS) {
+    assert.equal(isNavItemActive(route, growthItem), true);
+  }
+  assert.equal(isNavItemActive('/vocabulary', growthItem), false);
+});
+
+test('computeWordPopupPosition anchors popup near clicked word across viewport top, scrolled middle, and bottom edges', () => {
+  const vp = { width: 1440, height: 900 };
+
+  const nearTop = computeWordPopupPosition({ top: 90, bottom: 114, left: 200 }, vp);
+  assert.equal(nearTop.placement, 'below');
+  assert.equal(nearTop.top, 124);
+  assert.equal(nearTop.left, 176);
+
+  const midScrolled = computeWordPopupPosition({ top: 460, bottom: 484, left: 520 }, vp);
+  assert.equal(midScrolled.placement, 'above');
+  assert.equal(midScrolled.top, 408);
+  assert.equal(midScrolled.left, 496);
+
+  const nearBottomRight = computeWordPopupPosition({ top: 870, bottom: 894, left: 1390 }, vp);
+  assert.equal(nearBottomRight.placement, 'above');
+  assert.equal(nearBottomRight.top, 818);
+  assert.equal(nearBottomRight.left, 1120);
 });

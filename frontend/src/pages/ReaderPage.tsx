@@ -423,7 +423,7 @@ export const ReaderPage: React.FC = () => {
                     onFocus={() => setFocusedWordKey(token.key)}
                     onClick={(e) => openWordHelper(token.cleanWord, e.currentTarget, token.key)}
                     onKeyDown={(e) => handleWordKeyDown(e, token)}
-                    className="hover:bg-primary/20 hover:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:bg-primary/25 focus-visible:rounded-sm transition-colors cursor-pointer"
+                    className="word-interactive-chip hover:bg-primary/20 hover:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:bg-primary/25 focus-visible:rounded-sm transition-all cursor-pointer"
                   >
                     {token.rawToken}{' '}
                   </span>
@@ -443,13 +443,13 @@ export const ReaderPage: React.FC = () => {
               {celebrationMsg}
             </h4>
             <p className="mt-1 text-xs text-muted-foreground">
-              Your reading activity has been recorded in your Achievements and streak tracker!
+              Your reading activity has been recorded in your Growth &amp; Achievements Hub!
             </p>
             <Link
-              to="/achievements"
+              to="/weekly-growth?tab=reading"
               className="btn-tactile-3d mt-4 inline-flex items-center gap-1.5 rounded-2xl px-5 py-2.5 text-xs font-bold text-primary-foreground"
             >
-              <span>View Reading Achievements</span>
+              <span>View Growth &amp; Achievements</span>
               <span>→</span>
             </Link>
           </div>

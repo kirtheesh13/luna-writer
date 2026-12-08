@@ -1,13 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Feather, Heart, Mail, Moon, Scroll, Trophy } from 'lucide-react';
+import { Moon } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
     <footer className="border-t border-border/60 bg-card/40 mt-16 transition-colors">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
-          
           {/* Brand Info */}
           <div className="md:col-span-1">
             <Link to="/" className="flex items-center gap-2 group">
@@ -19,36 +18,16 @@ export const Footer: React.FC = () => {
               </span>
             </Link>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              A transformative platform designed to elevate aspiring writers through deep reading, vocabulary mastery, and AI-guided craft polishing.
+              A transformative platform designed to elevate aspiring writers through immersive listening, deep reading, vocabulary mastery, and AI-guided craft polishing.
             </p>
           </div>
 
-          {/* Reading Rooms */}
+          {/* Speaking Group */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-card-foreground">
-              Reading Rooms
+              Speaking
             </h4>
             <ul className="mt-3 space-y-2 text-xs">
-              <li>
-                <Link to="/stories" className="text-muted-foreground hover:text-primary transition-colors">
-                  Short Stories & Fiction
-                </Link>
-              </li>
-              <li>
-                <Link to="/articles" className="text-muted-foreground hover:text-primary transition-colors">
-                  Educational Articles & Essays
-                </Link>
-              </li>
-              <li>
-                <Link to="/letters" className="text-muted-foreground hover:text-primary transition-colors">
-                  Formal & Informal Letters
-                </Link>
-              </li>
-              <li>
-                <Link to="/emails" className="text-muted-foreground hover:text-primary transition-colors">
-                  Practical Everyday Emails
-                </Link>
-              </li>
               <li>
                 <Link to="/conversations" className="text-muted-foreground hover:text-primary transition-colors">
                   Conversation Practice
@@ -57,20 +36,35 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Writer Tools */}
+          {/* Writing Group (Ordered & Merged Hub) */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-card-foreground">
-              Writing & Growth
+              Writing
             </h4>
             <ul className="mt-3 space-y-2 text-xs">
               <li>
-                <Link to="/studio" className="text-muted-foreground hover:text-primary transition-colors">
-                  Writing Studio & Prompts
+                <Link to="/stories" className="text-muted-foreground hover:text-primary transition-colors">
+                  Short Stories &amp; Fiction
                 </Link>
               </li>
               <li>
-                <Link to="/achievements" className="text-muted-foreground hover:text-primary transition-colors">
-                  Achievements & Reading Habits
+                <Link to="/articles" className="text-muted-foreground hover:text-primary transition-colors">
+                  Educational Articles &amp; Essays
+                </Link>
+              </li>
+              <li>
+                <Link to="/letters" className="text-muted-foreground hover:text-primary transition-colors">
+                  Formal &amp; Informal Letters
+                </Link>
+              </li>
+              <li>
+                <Link to="/emails" className="text-muted-foreground hover:text-primary transition-colors">
+                  Practical Everyday Emails
+                </Link>
+              </li>
+              <li>
+                <Link to="/weekly-growth" className="text-muted-foreground hover:text-primary transition-colors">
+                  Growth &amp; Achievements Hub
                 </Link>
               </li>
               <li>
@@ -79,18 +73,18 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/weekly-growth" className="text-muted-foreground hover:text-primary transition-colors">
-                  Weekly CEFR Improvement
+                <Link to="/vocabulary" className="text-muted-foreground hover:text-primary transition-colors">
+                  Saved Word Bank
                 </Link>
               </li>
               <li>
-                <Link to="/vocabulary" className="text-muted-foreground hover:text-primary transition-colors">
-                  Saved Vocabulary Bank
+                <Link to="/studio" className="text-muted-foreground hover:text-primary transition-colors">
+                  Writing Studio &amp; Prompts
                 </Link>
               </li>
               <li>
                 <Link to="/dashboard" className="text-muted-foreground hover:text-primary transition-colors">
-                  My Private Vault & Drafts
+                  My Private Vault &amp; Drafts
                 </Link>
               </li>
             </ul>
@@ -118,7 +112,7 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="mt-10 border-t border-border pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-muted-foreground">
-          <p>© {new Date().getFullYear()} Luna Writer & Masterclass. All rights reserved.</p>
+          <p>© 2026 Luna Writer &amp; Masterclass. All rights reserved.</p>
           <p className="mt-2 sm:mt-0 flex items-center gap-1">
             Built with care for writers evolving everyday.
           </p>

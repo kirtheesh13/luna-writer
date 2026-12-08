@@ -825,8 +825,17 @@ const ConversationLoadedView: React.FC<{
                         </span>
                       )}
                       {isActiveTurn && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-primary text-primary-foreground px-2 py-0.5 text-[10px] font-bold">
-                          <Volume2 className="h-3 w-3" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-primary text-primary-foreground px-2.5 py-0.5 text-[10px] font-bold shadow-sm">
+                          {audioState.status === 'playing' ? (
+                            <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-2.5">
+                              <span className="soundwave-eq-bar w-[2px] h-full bg-current rounded-full" style={{ animationDelay: '0ms' }} />
+                              <span className="soundwave-eq-bar w-[2px] h-full bg-current rounded-full" style={{ animationDelay: '180ms' }} />
+                              <span className="soundwave-eq-bar w-[2px] h-full bg-current rounded-full" style={{ animationDelay: '90ms' }} />
+                              <span className="soundwave-eq-bar w-[2px] h-full bg-current rounded-full" style={{ animationDelay: '260ms' }} />
+                            </span>
+                          ) : (
+                            <Volume2 className="h-3 w-3" />
+                          )}
                           <span>{audioState.status === 'paused' ? 'Paused' : 'Speaking now'}</span>
                         </span>
                       )}
@@ -836,7 +845,7 @@ const ConversationLoadedView: React.FC<{
                       type="button"
                       onClick={() => handleReplayTurn(idx)}
                       aria-label={`Replay turn ${idx + 1} by ${turn.speaker}`}
-                      className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:border-primary/40 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                      className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:border-primary/40 hover:text-primary active:scale-90 transition-all focus-visible:outline-2 focus-visible:outline-primary"
                     >
                       <RotateCcw className="h-3 w-3" />
                       <span>Replay</span>

@@ -2,38 +2,30 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Bookmark,
   BookOpen,
-  CheckCircle2,
   Clock,
-  Compass,
   Feather,
+  FileText,
   Flame,
-  Globe,
-  Layers,
+  Headphones,
   Lightbulb,
   Mail,
   MessageSquare,
-  Moon,
   Scroll,
-  ShieldCheck,
   Sparkles,
-  Star,
   Trophy,
-  Zap,
-  Headphones,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { SEED_WRITINGS } from '@/data/seedWritings';
 import { CURATED_CONVERSATIONS } from '@/data/conversationsData';
-import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Interactive3DCard } from '@/components/Interactive3DCard';
 import { LunaHero3DArt } from '@/components/LunaHero3DArt';
 import { ColdStartFeedback, FallbackNoticeBanner } from '@/components/ColdStartFeedback';
 
 export const HomePage: React.FC = () => {
-  const { user, openAuthModal } = useAuth();
   const { setIsCustomizerOpen } = useTheme();
 
   const {
@@ -170,7 +162,7 @@ export const HomePage: React.FC = () => {
             </h1>
 
             <p className="text-sm sm:text-base leading-relaxed text-muted-foreground max-w-xl">
-              Immerse yourself in four dedicated reading rooms, uncover vocabulary gems on every line, and practice in a private auto-saving studio. When you're ready, let AI verify your work and unlock your publication to the community showcase.
+              Explore curated Speaking conversations and four Writing rooms, uncover vocabulary gems on every line, and practice in a private auto-saving studio. Track streaks, weekly CEFR growth, and let AI unlock your publication.
             </p>
 
             {/* Interactive Word of the Moment Pill */}
@@ -231,10 +223,10 @@ export const HomePage: React.FC = () => {
                   </div>
                 </div>
                 <Link
-                  to="/achievements"
+                  to="/weekly-growth?tab=reading"
                   className="text-[11px] font-bold text-primary hover:underline self-end"
                 >
-                  Achievements Log →
+                  Achievements &amp; Habits →
                 </Link>
               </div>
 
@@ -265,7 +257,7 @@ export const HomePage: React.FC = () => {
                     My Records
                   </Link>
                   <Link to="/weekly-growth" className="text-primary hover:underline">
-                    Weekly Growth →
+                    Growth Hub →
                   </Link>
                 </div>
               </div>
@@ -281,121 +273,201 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* =================================================================== */}
-      {/* DEDICATED READING & CONVERSATION ROOM PORTALS                       */}
+      {/* GROUPED PORTALS: 1. SPEAKING -> 2. WRITING                          */}
       {/* =================================================================== */}
-      <section className="space-y-6">
+      <section className="space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <span className="text-xs font-extrabold uppercase tracking-widest text-primary">
-              Curated Masterclass Libraries
+              Ordered Learning Pathways
             </span>
             <h2 className="mt-1 font-serif text-2xl sm:text-4xl font-extrabold text-foreground">
-              Explore the Reading &amp; Conversation Rooms
+              Explore Speaking &amp; Writing Spaces
             </h2>
             <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-              Move your cursor over each portal to inspect the room with real-time 3D tilt and specular lighting.
+              Move cursor or click any portal card for kinetic 3D tilt, specular waves, and direct room access.
             </p>
           </div>
           <span
             data-testid="homepage-library-total"
             className="text-xs font-semibold text-muted-foreground"
           >
-            {totalItemsCount} Complete Items Ready ({writingsTotalCount} Write-Ups • {conversationsCount} Conversations)
+            {totalItemsCount} Complete Items Ready ({conversationsCount} Speaking • {writingsTotalCount} Writing)
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {categories.map((cat) => {
-            const Icon = cat.icon;
-            return (
-              <Interactive3DCard
-                key={cat.id}
-                maxTilt={10}
-                glareOpacity={0.22}
-                scaleOnHover={1.03}
-                className="h-full rounded-3xl"
-              >
-                <Link
-                  to={cat.path}
-                  className={`group relative flex flex-col justify-between h-full rounded-3xl border ${cat.borderColor} bg-gradient-to-b ${cat.gradient} p-7 shadow-lg transition-colors duration-300 preserve-3d`}
-                >
-                  <div className="preserve-3d">
-                    <div className="flex items-center justify-between">
-                      {/* 3D Elevated Floating Icon in Z-Space */}
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-card shadow-md text-primary transition-transform duration-300 group-hover:scale-110 translate-z-md">
-                        <Icon className="h-6 w-6" />
-                      </div>
-                      <span className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${cat.badgeColor} translate-z-sm`}>
-                        {cat.badge}
-                      </span>
-                    </div>
+        {/* GROUP 1: SPEAKING */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-400">
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>01 · Speaking</span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Natural two-speaker conversations with synced audio and AI CEFR analysis
+            </span>
+          </div>
 
-                    <h3 className="mt-6 font-serif text-xl font-bold text-foreground group-hover:text-primary transition-colors translate-z-sm">
-                      {cat.title}
-                    </h3>
-
-                    <p className="mt-2 text-xs text-muted-foreground leading-relaxed translate-z-xs">
-                      {cat.desc}
-                    </p>
-
-                    <div className="mt-4 text-[10px] font-semibold text-primary/80 translate-z-xs">
-                      {cat.symbol}
-                    </div>
-                  </div>
-
-                  <div className="mt-8 flex items-center justify-between border-t border-border/50 pt-4 text-xs font-semibold text-foreground/80 translate-z-sm">
-                    <span className="text-muted-foreground">{cat.count}</span>
-                    <span className="inline-flex items-center gap-1 text-primary group-hover:translate-x-1 transition-transform">
-                      <span>Enter Room</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
+          <Interactive3DCard
+            maxTilt={6}
+            glareOpacity={0.22}
+            scaleOnHover={1.015}
+            className="rounded-3xl"
+          >
+            <Link
+              to="/conversations"
+              className="group relative flex flex-col md:flex-row md:items-center justify-between gap-6 rounded-3xl border border-cyan-500/35 hover:border-cyan-400/80 bg-gradient-to-r from-cyan-900/20 via-indigo-900/15 to-card/95 p-7 shadow-lg transition-colors duration-300 preserve-3d"
+            >
+              <div className="flex items-start gap-4 sm:gap-5 preserve-3d">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-card shadow-md text-cyan-400 transition-transform duration-300 group-hover:scale-110 translate-z-md">
+                  <MessageSquare className="h-6 w-6" />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-cyan-500/30 bg-cyan-500/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                      Listening &amp; Spoken Flow
+                    </span>
+                    <span className="text-[11px] font-semibold text-muted-foreground">
+                      {conversationsCount} Available
                     </span>
                   </div>
-                </Link>
-              </Interactive3DCard>
-            );
-          })}
+                  <h3 className="font-serif text-xl sm:text-2xl font-bold text-foreground group-hover:text-primary transition-colors">
+                    Conversation Practice
+                  </h3>
+                  <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
+                    Hear natural two-speaker dialogues across curated real-world and science topics. Practice lively follow-ups, see how speakers keep a conversation moving on its Main Topic, and consult an AI review when you’re ready.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs font-bold text-primary shrink-0 self-end md:self-center">
+                <Headphones className="h-4 w-4" />
+                <span>Enter Conversation Room</span>
+                <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+              </div>
+            </Link>
+          </Interactive3DCard>
         </div>
 
-        {/* Dedicated Conversation Practice Spotlight Portal */}
-        <Interactive3DCard
-          maxTilt={6}
-          glareOpacity={0.18}
-          scaleOnHover={1.015}
-          className="rounded-3xl"
-        >
-          <Link
-            to="/conversations"
-            className="group relative flex flex-col md:flex-row md:items-center justify-between gap-6 rounded-3xl border border-rose-500/30 hover:border-rose-400/80 bg-gradient-to-r from-rose-900/25 via-indigo-900/15 to-card/95 p-7 shadow-lg transition-colors duration-300 preserve-3d"
-          >
-            <div className="flex items-start gap-4 sm:gap-5 preserve-3d">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-card shadow-md text-primary transition-transform duration-300 group-hover:scale-110 translate-z-md">
-                <MessageSquare className="h-6 w-6" />
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-rose-500/30 bg-rose-500/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-400">
-                    Listening &amp; Spoken Flow
-                  </span>
-                  <span className="text-[11px] font-semibold text-muted-foreground">
-                    {conversationsCount} Available
-                  </span>
-                </div>
-                <h3 className="font-serif text-xl sm:text-2xl font-bold text-foreground group-hover:text-primary transition-colors">
-                  Conversation Practice
-                </h3>
-                <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
-                  Hear natural two-speaker dialogues across curated real-world and science topics. Practice lively follow-ups, see how speakers keep a conversation moving on its Main Topic, and consult an AI review when you’re ready.
-                </p>
-              </div>
-            </div>
+        {/* GROUP 2: WRITING */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-primary">
+              <Feather className="h-3.5 w-3.5" />
+              <span>02 · Writing</span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Stories, Articles, Letters, Emails, Growth &amp; Achievements, Write-Ups, and Word Bank
+            </span>
+          </div>
 
-            <div className="flex items-center gap-2 text-xs font-bold text-primary shrink-0 self-end md:self-center">
-              <Headphones className="h-4 w-4" />
-              <span>Enter Conversation Room</span>
-              <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-            </div>
-          </Link>
-        </Interactive3DCard>
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {categories.map((cat) => {
+              const Icon = cat.icon;
+              return (
+                <Interactive3DCard
+                  key={cat.id}
+                  maxTilt={10}
+                  glareOpacity={0.22}
+                  scaleOnHover={1.03}
+                  className="h-full rounded-3xl"
+                >
+                  <Link
+                    to={cat.path}
+                    className={`group relative flex flex-col justify-between h-full rounded-3xl border ${cat.borderColor} bg-gradient-to-b ${cat.gradient} p-7 shadow-lg transition-colors duration-300 preserve-3d`}
+                  >
+                    <div className="preserve-3d">
+                      <div className="flex items-center justify-between">
+                        {/* 3D Elevated Floating Icon in Z-Space */}
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-card shadow-md text-primary transition-transform duration-300 group-hover:scale-110 translate-z-md">
+                          <Icon className="h-6 w-6" />
+                        </div>
+                        <span className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${cat.badgeColor} translate-z-sm`}>
+                          {cat.badge}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-6 font-serif text-xl font-bold text-foreground group-hover:text-primary transition-colors translate-z-sm">
+                        {cat.title}
+                      </h3>
+
+                      <p className="mt-2 text-xs text-muted-foreground leading-relaxed translate-z-xs">
+                        {cat.desc}
+                      </p>
+
+                      <div className="mt-4 text-[10px] font-semibold text-primary/80 translate-z-xs">
+                        {cat.symbol}
+                      </div>
+                    </div>
+
+                    <div className="mt-8 flex items-center justify-between border-t border-border/50 pt-4 text-xs font-semibold text-foreground/80 translate-z-sm">
+                      <span className="text-muted-foreground">{cat.count}</span>
+                      <span className="inline-flex items-center gap-1 text-primary group-hover:translate-x-1 transition-transform">
+                        <span>Enter Room</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
+                  </Link>
+                </Interactive3DCard>
+              );
+            })}
+          </div>
+
+          {/* Writing Suite Companion Hubs (Growth & Achievements, My Write-Ups, Word Bank) */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[
+              {
+                title: 'Growth & Achievements',
+                desc: 'Submerged Weekly CEFR progress curves, milestone badges, and daily reading habits.',
+                to: '/weekly-growth',
+                icon: Trophy,
+                accent: 'border-amber-500/30 hover:border-amber-400/70',
+                iconClass: 'text-amber-500 bg-amber-500/15',
+              },
+              {
+                title: 'My Write-Ups',
+                desc: 'Full chronological archive of your Studio compositions, word counts, and AI scores.',
+                to: '/write-ups',
+                icon: FileText,
+                accent: 'border-violet-500/30 hover:border-violet-400/70',
+                iconClass: 'text-violet-400 bg-violet-500/15',
+              },
+              {
+                title: 'Word Bank',
+                desc: 'Interactive saved vocabulary study deck tracked across your Studio reviews.',
+                to: '/vocabulary',
+                icon: Bookmark,
+                accent: 'border-emerald-500/30 hover:border-emerald-400/70',
+                iconClass: 'text-emerald-400 bg-emerald-500/15',
+              },
+            ].map((tool) => {
+              const ToolIcon = tool.icon;
+              return (
+                <Interactive3DCard key={tool.to} maxTilt={7} glareOpacity={0.18} className="rounded-2xl">
+                  <Link
+                    to={tool.to}
+                    className={`group flex items-center justify-between gap-4 rounded-2xl border ${tool.accent} bg-card/85 p-5 shadow-md transition-colors preserve-3d`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tool.iconClass} translate-z-sm`}>
+                        <ToolIcon className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h4 className="font-serif text-sm font-bold text-foreground group-hover:text-primary transition-colors">
+                          {tool.title}
+                        </h4>
+                        <p className="mt-1 text-[11px] text-muted-foreground leading-relaxed">
+                          {tool.desc}
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-4 w-4 text-primary shrink-0 group-hover:translate-x-1 transition-transform" />
+                  </Link>
+                </Interactive3DCard>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       {/* =================================================================== */}

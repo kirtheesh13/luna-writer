@@ -176,7 +176,7 @@ export const WriteUpRecordsPage: React.FC = () => {
               className="btn-tactile-secondary inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-bold text-foreground"
             >
               <TrendingUp className="h-4 w-4 text-primary" />
-              <span>Weekly CEFR Growth</span>
+              <span>Growth &amp; Achievements</span>
             </Link>
             <Link
               to="/studio"

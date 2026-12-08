@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Bookmark, Check, Volume2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { formatWordAnnouncement } from '@/lib/readerAccessibility';
+import { computeWordPopupPosition, formatWordAnnouncement } from '@/lib/readerAccessibility';
 
 interface WordPopupProps {
   word: string;
@@ -87,12 +88,12 @@ export const WordPopup: React.FC<WordPopupProps> = ({
     }
   };
 
-  const placeBelow = position.top < 130;
-  const computedTop = placeBelow
-    ? Math.min(window.innerHeight - 64, (position.bottom ?? position.top + 26) + 10)
-    : Math.max(76, position.top - 56);
+  const { top: computedTop, left: computedLeft } = computeWordPopupPosition(position, {
+    width: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    height: typeof window !== 'undefined' ? window.innerHeight : 768,
+  });
 
-  return (
+  const popupContent = (
     <div
       ref={dialogRef}
       role="dialog"
@@ -102,9 +103,9 @@ export const WordPopup: React.FC<WordPopupProps> = ({
       onKeyDown={handleKeyDown}
       style={{
         top: `${computedTop}px`,
-        left: `${Math.max(12, Math.min(window.innerWidth - 290, position.left - 40))}px`,
+        left: `${computedLeft}px`,
       }}
-      className="fixed z-50 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 p-2 shadow-xl backdrop-blur-md animate-fade-in focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+      className="fixed z-50 max-w-[calc(100vw-24px)] flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 px-2.5 py-2 shadow-2xl backdrop-blur-md animate-popover-spring focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
     >
       <div className="flex items-center gap-1.5 pl-2 pr-1">
         <span className="font-serif font-bold text-sm text-foreground">{word}</span>
@@ -159,10 +160,15 @@ export const WordPopup: React.FC<WordPopupProps> = ({
           onClose(true);
         }}
         aria-label="Close word helper"
-        className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+        className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground active:scale-90 transition-all focus-visible:outline-2 focus-visible:outline-primary"
       >
         <X className="h-3.5 w-3.5" />
       </button>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(popupContent, document.body);
+  }
+  return popupContent;
 };

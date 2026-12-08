@@ -80,3 +80,22 @@ export function formatWordAnnouncement(
       return `Closed word helper for ${word}.`;
   }
 }
+
+export interface WordAnchorRect {
+  top: number;
+  bottom?: number;
+  left: number;
+}
+
+export function computeWordPopupPosition(
+  anchor: WordAnchorRect,
+  viewport: { width: number; height: number }
+): { top: number; left: number; placement: 'above' | 'below' } {
+  const placeBelow = anchor.top < 130;
+  const rawTop = placeBelow
+    ? Math.min(viewport.height - 68, (anchor.bottom ?? anchor.top + 26) + 10)
+    : Math.min(viewport.height - 68, Math.max(76, anchor.top - 52));
+  const top = Math.max(12, rawTop);
+  const left = Math.max(12, Math.min(viewport.width - 320, anchor.left - 24));
+  return { top, left, placement: placeBelow ? 'below' : 'above' };
+}
